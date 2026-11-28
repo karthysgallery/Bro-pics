@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { uploadMediaFile, mediaFileProblem } from '../../lib/admin/media-upload';
 import { useAuth } from '../../lib/auth-context';
 import { AdminModal } from './AdminModal';
 import { useToast } from '../ui/Toast';
@@ -63,83 +64,24 @@ export function MediaPickerModal({
       return;
     }
 
+    const problem = mediaFileProblem(uploadFile);
+    if (problem) {
+      showToast(problem, 'error');
+      return;
+    }
+    if (isUploading) return;
     setIsUploading(true);
-    setUploadProgress(10);
+    setUploadProgress(1);
 
     try {
       const token = await user.getIdToken();
-      const isVideo = uploadFile.type.startsWith('video/');
-      const fileType = isVideo ? 'video' : 'image';
-
-      // 1. Get image/video dimensions
-      let width = 1200;
-      let height = 800;
-
-      if (!isVideo) {
-        const dimensions = await new Promise<{ width: number; height: number }>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-          img.onerror = () => resolve({ width: 1200, height: 800 });
-          img.src = URL.createObjectURL(uploadFile);
-        });
-        width = dimensions.width;
-        height = dimensions.height;
-      }
-
-      setUploadProgress(30);
-
-      // 2. Request signed upload URL
-      const signedRes = await fetch('/api/admin/media/upload-url', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          fileName: uploadFile.name,
-          contentType: uploadFile.type,
-        }),
-      });
-
-      if (!signedRes.ok) throw new Error('Failed to get signed upload URL');
-      const { uploadUrl, path } = await signedRes.json();
-
-      setUploadProgress(60);
-
-      // 3. Direct upload to Cloud Storage
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': uploadFile.type },
-        body: uploadFile,
-      });
-
-      if (!putRes.ok) throw new Error('Failed to upload file bytes');
-      setUploadProgress(85);
-
-      // 4. Register Media doc in Firestore
-      const createRes = await fetch('/api/admin/media', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          path,
-          type: fileType,
-          width,
-          height,
-          sizeBytes: uploadFile.size,
-          alt: uploadAlt.trim(),
-          tags: uploadTags
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean),
-        }),
-      });
-
-      if (!createRes.ok) throw new Error('Failed to save media metadata');
-      const createdData = await createRes.json();
-      const newAsset = createdData.media;
+      const newAsset = (await uploadMediaFile({
+        file: uploadFile,
+        token,
+        alt: uploadAlt.trim(),
+        tags: uploadTags.split(',').map((t) => t.trim()).filter(Boolean),
+        onProgress: (f) => setUploadProgress(Math.round(f * 100)),
+      })) as unknown as MediaAsset & { url: string };
 
       setUploadProgress(100);
       showToast('Media uploaded successfully', 'success');
@@ -253,7 +195,7 @@ export function MediaPickerModal({
               <input
                 type="file"
                 id="media-modal-file"
-                accept="image/*,video/*"
+                accept="image/*,video/*,.mov,.mp4,.m4v,.webm"
                 onChange={(e) => {
                   if (e.target.files?.[0]) {
                     setUploadFile(e.target.files[0]);

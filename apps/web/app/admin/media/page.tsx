@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import { uploadMediaFile, mediaFileProblem } from '../../../lib/admin/media-upload';
 import { useAuth } from '../../../lib/auth-context';
 import { AdminDrawer } from '../../../components/admin/AdminDrawer';
 import { ConfirmModal } from '../../../components/admin/AdminModal';
@@ -124,81 +125,24 @@ export default function AdminMediaLibraryPage() {
       return;
     }
 
+    const problem = mediaFileProblem(uploadFile);
+    if (problem) {
+      showToast(problem, 'error');
+      return;
+    }
+    if (isUploading) return;
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(1);
 
     try {
       const token = await user.getIdToken();
-      const isVideo = uploadFile.type.startsWith('video/');
-      const fileType = isVideo ? 'video' : 'image';
-
-      // 1. Dimensions
-      let width = 1200;
-      let height = 800;
-
-      if (!isVideo) {
-        const dimensions = await new Promise<{ width: number; height: number }>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-          img.onerror = () => resolve({ width: 1200, height: 800 });
-          img.src = URL.createObjectURL(uploadFile);
-        });
-        width = dimensions.width;
-        height = dimensions.height;
-      }
-
-      setUploadProgress(35);
-
-      // 2. Signed URL
-      const signedRes = await fetch('/api/admin/media/upload-url', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          fileName: uploadFile.name,
-          contentType: uploadFile.type,
-        }),
+      await uploadMediaFile({
+        file: uploadFile,
+        token,
+        alt: uploadAlt.trim(),
+        tags: uploadTags.split(',').map((t) => t.trim()).filter(Boolean),
+        onProgress: (f) => setUploadProgress(Math.round(f * 100)),
       });
-
-      if (!signedRes.ok) throw new Error('Failed to get signed upload URL');
-      const { uploadUrl, path } = await signedRes.json();
-
-      setUploadProgress(65);
-
-      // 3. PUT bytes
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': uploadFile.type },
-        body: uploadFile,
-      });
-
-      if (!putRes.ok) throw new Error('Failed to upload file bytes');
-      setUploadProgress(85);
-
-      // 4. Create Media doc
-      const createRes = await fetch('/api/admin/media', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          path,
-          type: fileType,
-          width,
-          height,
-          sizeBytes: uploadFile.size,
-          alt: uploadAlt.trim(),
-          tags: uploadTags
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean),
-        }),
-      });
-
-      if (!createRes.ok) throw new Error('Failed to register media asset');
 
       setUploadProgress(100);
       showToast('Asset uploaded to media library', 'success');
@@ -522,7 +466,7 @@ export default function AdminMediaLibraryPage() {
                 <input
                   type="file"
                   id="media-page-upload"
-                  accept="image/*,video/*"
+                  accept="image/*,video/*,.mov,.mp4,.m4v,.webm"
                   onChange={(e) => {
                     if (e.target.files?.[0]) {
                       setUploadFile(e.target.files[0]);

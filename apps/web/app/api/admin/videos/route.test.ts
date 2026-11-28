@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+vi.mock('server-only', () => ({}));
 import { POST, GET } from './route';
 
 const mockRequirePermission = vi.fn();

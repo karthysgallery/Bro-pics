@@ -35,7 +35,8 @@ export default function AdminVideosPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [videos, setVideos] = useState<Video[]>([]);
+  const [videos, setVideos] = useState<Array<Video & { url?: string | null; posterUrl?: string | null }>>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -106,7 +107,7 @@ export default function AdminVideosPage() {
 
   // Save Video
   const handleSaveVideo = async () => {
-    if (!user) return;
+    if (!user || isSaving) return;
     if (!form.mediaId) {
       showToast('Please select a video asset from the media library', 'error');
       return;
@@ -157,6 +158,24 @@ export default function AdminVideosPage() {
       showToast(msg, 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  // Remove from the website (the file stays in the media library)
+  const handleDelete = async (v: Video) => {
+    if (!user || deletingId) return;
+    if (!window.confirm(`Remove "${v.caption || 'this video'}" from the website? The video file stays in the Media library.`)) return;
+    setDeletingId(v.id);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/admin/videos/${v.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('Could not remove the video. Please try again.');
+      showToast('Video removed from the website', 'success');
+      setVideos((list) => list.filter((x) => x.id !== v.id));
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not remove the video', 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -241,6 +260,17 @@ export default function AdminVideosPage() {
                 className="rounded-2xl border border-line bg-paper overflow-hidden shadow-xs flex flex-col justify-between"
               >
                 <div className="relative aspect-[9/14] bg-ink flex items-center justify-center overflow-hidden">
+                  {v.url ? (
+                    <video
+                      src={v.url}
+                      poster={v.posterUrl ?? undefined}
+                      controls
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-paper p-4 text-center">
                     <span className="text-4xl mb-2">▶️</span>
                     <p className="text-xs font-bold line-clamp-2">{v.caption || 'Customer Video'}</p>
@@ -250,6 +280,7 @@ export default function AdminVideosPage() {
                       </span>
                     )}
                   </div>
+                  )}
 
                   <div className="absolute top-2 left-2">
                     <StatusChip status={v.isActive ? 'published' : 'archived'} size="sm" />
@@ -287,8 +318,17 @@ export default function AdminVideosPage() {
                     onClick={() => handleOpenEdit(v)}
                     className="w-full py-1.5 rounded-xl bg-gold/10 hover:bg-gold/20 text-gold-deep text-xs font-bold transition-colors"
                   >
-                    Edit Video Settings
+                    Edit / replace video
                   </button>
+                  <button
+                    type="button"
+                    disabled={deletingId === v.id}
+                    onClick={() => handleDelete(v)}
+                    className="w-full py-1.5 rounded-xl border border-line text-alert text-xs font-semibold hover:border-alert disabled:opacity-50"
+                  >
+                    {deletingId === v.id ? 'Removing…' : 'Remove from website'}
+                  </button>
+                  {v.caption && <p className="text-2xs text-ink/70 line-clamp-2">{v.caption}</p>}
                 </div>
               </div>
             );

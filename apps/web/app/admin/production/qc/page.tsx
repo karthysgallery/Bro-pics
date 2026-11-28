@@ -30,6 +30,7 @@ export default function QualityCheckStationPage() {
   const [loadingOrder, setLoadingOrder] = useState(false);
 
   // Checklist state
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [checks, setChecks] = useState<Record<string, boolean>>({});
 
   // QC Actions
@@ -82,7 +83,19 @@ export default function QualityCheckStationPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setSelectedItems(data.items || []);
+        const items = data.items || [];
+        setSelectedItems(items);
+        // The preview is a customer's private file: ask for a short-lived signed link per item, like the order page.
+        const links: Record<string, string> = {};
+        await Promise.all(
+          items
+            .filter((it: { id?: string; previewPath?: string }) => it.id && it.previewPath)
+            .map(async (it: { id: string }) => {
+              const r = await fetch(`/api/admin/orders/${order.id}/items/${it.id}/download?type=preview`, { headers: { Authorization: `Bearer ${token}` } });
+              if (r.ok) links[it.id] = ((await r.json()) as { url: string }).url;
+            })
+        );
+        setPreviewUrls(links);
       }
     } catch {
       showToast('Error loading order items', 'error');
@@ -273,8 +286,9 @@ export default function QualityCheckStationPage() {
                       {selectedItems.map((item, idx) => (
                         <div key={item.id || idx} className="p-3 rounded-xl border border-line bg-field/40 flex items-center gap-3">
                           <div className="w-12 h-12 rounded-lg bg-paper border border-line overflow-hidden shrink-0 flex items-center justify-center">
-                            {item.previewPath ? (
-                              <img src={`/api/admin/media/preview?path=${encodeURIComponent(item.previewPath)}`} alt={item.title} className="w-full h-full object-cover" />
+                            {item.id && previewUrls[item.id] ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={previewUrls[item.id]} alt={item.title} className="w-full h-full object-cover" />
                             ) : (
                               <AdminIcon name="image" size={20} className="text-ink/30" />
                             )}

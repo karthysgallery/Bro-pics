@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { buildPublicMediaUrl } from '../../../../lib/media-public-url';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from '../../../../lib/firebase-admin';
 import { requirePermission } from '../../../../lib/require-permission';
@@ -115,6 +116,18 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const snapshot = await query.get();
   const videos = snapshot.docs.map((doc) => doc.data()).sort((a, b) => a.sortOrder - b.sortOrder);
+  // The playable link for each video (and its poster), so the admin list can preview them.
+  const mediaIds = [...new Set(videos.flatMap((v) => [v.mediaId, v.thumbnailMediaId]).filter((x): x is string => typeof x === 'string' && x.length > 0))];
+  const mediaDocs = mediaIds.length ? await db.getAll(...mediaIds.map((m) => db.collection('media').doc(m))) : [];
+  const paths = new Map(mediaDocs.filter((d) => d.exists).map((d) => [d.id, (d.data() as { path?: string }).path]));
+  const link = (mediaId?: string) => {
+    const path = mediaId ? paths.get(mediaId) : undefined;
+    return path ? buildPublicMediaUrl(path) : null;
+  };
+  for (const v of videos) {
+    v.url = link(v.mediaId);
+    v.posterUrl = link(v.thumbnailMediaId);
+  }
 
   return NextResponse.json({ videos }, { status: 200 });
 }

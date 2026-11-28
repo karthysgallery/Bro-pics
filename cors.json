@@ -1,21 +1,18 @@
 [
   {
     "origin": [
+      "https://karthysgallery.in",
+      "https://www.karthysgallery.in",
+      "https://bropics-app.web.app",
+      "https://bropics-app.firebaseapp.com",
+      "https://karthys-gallery-991383044884.asia-south1.run.app",
+      "https://karthys-gallery-oshz4rloxq-el.a.run.app",
       "http://localhost:3000",
       "http://localhost:3001",
-      "https://*.web.app",
-      "https://*.firebaseapp.com"
+      "http://localhost:3100"
     ],
-    "method": [
-      "GET",
-      "HEAD",
-      "PUT"
-    ],
-    "responseHeader": [
-      "Content-Type",
-      "Access-Control-Allow-Origin",
-      "Range"
-    ],
+    "method": ["GET", "HEAD", "PUT"],
+    "responseHeader": ["Content-Type", "Access-Control-Allow-Origin", "Range"],
     "maxAgeSeconds": 3600
   }
 ]

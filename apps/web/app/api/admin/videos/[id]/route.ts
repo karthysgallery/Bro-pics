@@ -99,3 +99,38 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
 
   return NextResponse.json({ video: { ...current, ...body } }, { status: 200 });
 }
+
+/**
+ * Removes a showcase video from the website. The video file stays in the media library (it may be used elsewhere,
+ * and can be archived there); only this showcase entry and its usage links are removed.
+ */
+export async function DELETE(request: Request, { params }: RouteParams): Promise<NextResponse> {
+  const rateLimit = checkRateLimit(request, 'staff');
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Too many requests, please try again shortly' },
+      { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) } }
+    );
+  }
+  const permission = await requirePermission(request, 'content:write');
+  if (!permission.ok) {
+    return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Content write access required');
+  }
+  const { id } = await params;
+  const db = getFirestore(getAdminApp());
+  const ref = db.collection('videos').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return adminApiError(404, 'not_found', `Unknown video id: ${id}`);
+  const current = snap.data() as Video;
+  await ref.delete();
+  await removeMediaUsageRef(db, current.mediaId, { resource: 'video', resourceId: id }).catch(() => undefined);
+  if (current.thumbnailMediaId) await removeMediaUsageRef(db, current.thumbnailMediaId, { resource: 'video', resourceId: id }).catch(() => undefined);
+  await writeAuditLog(db, {
+    actorUid: permission.uid,
+    action: 'video.delete',
+    resource: 'video',
+    resourceId: id,
+    details: { mediaId: current.mediaId, caption: current.caption ?? null },
+  }).catch((error) => logger.error('Failed to write audit log', { videoId: id, error: String(error) }));
+  return NextResponse.json({ deleted: true }, { status: 200 });
+}
