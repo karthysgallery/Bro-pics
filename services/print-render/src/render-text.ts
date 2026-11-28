@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FONT_MAP, FALLBACK_FONTS, fontEntryForKey, fontKeyFromCssVar, type FontEntry } from '@bro-pics/shared';
-import { estimateTextWidth, fitTextToZone, type TextFitResult } from '@bro-pics/shared';
+import { estimateTextWidth, fitTemplateText, fitTextToZone, type TextFitResult } from '@bro-pics/shared';
 import { fractionRectToCanvasRect, type Rect } from '@bro-pics/shared';
 
 /**
@@ -79,6 +79,11 @@ export interface PrintTextField {
   /** Min/max font size in EDITOR canvas px (400×400). Will be scaled to print resolution. */
   minFontSizePx?: number;
   maxFontSizePx?: number;
+  /**
+   * 'font' (template designs): size with the font's real letter widths and keep one-line boxes on one line,
+   * exactly like the shop preview (fitTemplateText). Absent: the older estimate, for legacy frame templates.
+   */
+  fit?: 'font';
   /** Neon glow under the letters; blurPx at print resolution (the browser's canvas shadowBlur at the same scale). */
   glow?: { color: string; blurPx: number };
 }
@@ -125,14 +130,24 @@ export function buildTextZoneSvg(
   const maxFont = Math.max(minFont, (field.maxFontSizePx ?? 32) * scaleFactor);
 
   // Fit text using the shared algorithm
-  const fitResult: TextFitResult = fitTextToZone({
-    text: field.value,
-    zoneWidthPx: zoneRect.width,
-    zoneHeightPx: zoneRect.height,
-    minFontSizePx: minFont,
-    maxFontSizePx: maxFont,
-    measureTextWidth: serverMeasureTextWidth,
-  });
+  const fitResult: TextFitResult =
+    field.fit === 'font'
+      ? fitTemplateText({
+          text: field.value,
+          fontKey: fontKeyFromCssVar(field.fontKeyOrCssVar) ?? field.fontKeyOrCssVar,
+          zoneWidthPx: zoneRect.width,
+          zoneHeightPx: zoneRect.height,
+          minFontSizePx: minFont,
+          maxFontSizePx: maxFont,
+        })
+      : fitTextToZone({
+          text: field.value,
+          zoneWidthPx: zoneRect.width,
+          zoneHeightPx: zoneRect.height,
+          minFontSizePx: minFont,
+          maxFontSizePx: maxFont,
+          measureTextWidth: serverMeasureTextWidth,
+        });
 
   if (fitResult.lines.length === 0) {
     return Buffer.from(

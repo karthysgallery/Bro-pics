@@ -201,6 +201,7 @@ export async function renderTemplate(input: RenderTemplateInput): Promise<Buffer
         minFontSizePx: slot.minFontSizePx,
         maxFontSizePx: slot.maxFontSizePx,
         glow: slot.glow ? { color: slot.glow.color, blurPx: slot.glow.blur * width } : undefined,
+        fit: 'font',
       },
       width,
       height

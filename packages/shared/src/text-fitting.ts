@@ -1,3 +1,5 @@
+import { FONT_ADVANCES } from './font-metrics.generated';
+
 /**
  * Pure text-fitting math shared by the client-side canvas preview
  * (EditorCanvas.tsx → drawTextField) and the server-side print renderer
@@ -128,4 +130,68 @@ export function wordWrap(
   lines.push(currentLine);
 
   return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Template (v2) text: real font widths, one line stays one line.
+// ---------------------------------------------------------------------------
+
+
+/**
+ * Width of `text` in the given print font at `fontSizePx`, from the font's own advance widths (generated from the
+ * same TTF files the print renderer draws with). Unknown fonts fall back to the old wide estimate.
+ * Proportional to the size, so the same text fills the same share of its box at every canvas size.
+ */
+export function fontTextWidth(fontKey: string, text: string, fontSizePx: number): number {
+  const metrics = FONT_ADVANCES[fontKey];
+  if (!metrics) return estimateTextWidth(text, fontSizePx);
+  let em = 0;
+  for (const ch of text) em += metrics.w[ch] ?? metrics.avg;
+  return em * fontSizePx;
+}
+
+export interface TemplateTextFitInput {
+  text: string;
+  /** FONT_MAP key of the font the text is drawn in. */
+  fontKey: string;
+  zoneWidthPx: number;
+  zoneHeightPx: number;
+  minFontSizePx?: number;
+  maxFontSizePx?: number;
+}
+
+/** Line height used by both renderers (font size × this). */
+export const TEMPLATE_LINE_HEIGHT = 1.2;
+
+/**
+ * Sizes a template's text so it stays in its box (customer editor and print file alike):
+ * - as big as the design allows (max size, capped to the box height), shrunk just enough to fit the box width;
+ * - a box that is one line tall keeps the text on ONE line, shrinking below the minimum if it must: a name that
+ *   wraps onto a second line spills above and below its box, which is what made text "jump" when edited;
+ * - only a box tall enough for two lines at the minimum size wraps.
+ * Width is exactly proportional to font size, so the size is solved directly (no pixel-step rounding): the
+ * preview and the print file give the same result at any resolution.
+ */
+export function fitTemplateText(input: TemplateTextFitInput): TextFitResult {
+  const { text, fontKey, zoneWidthPx, zoneHeightPx } = input;
+  const max = input.maxFontSizePx ?? 32;
+  const min = input.minFontSizePx ?? 8;
+  if (!text.trim()) return { fontSizePx: max, lines: [], wasShrunk: false };
+  const ceiling = Math.max(0.5, Math.min(max, zoneHeightPx));
+  const floor = Math.min(min, ceiling);
+  const measure = (t: string, size: number) => fontTextWidth(fontKey, t, size);
+
+  const widthAtCeiling = measure(text, ceiling);
+  if (widthAtCeiling <= zoneWidthPx) return { fontSizePx: ceiling, lines: [text], wasShrunk: false };
+  const oneLine = ceiling * (zoneWidthPx / widthAtCeiling) * 0.999;
+  const roomForTwoLines = zoneHeightPx >= 2 * TEMPLATE_LINE_HEIGHT * floor;
+  if (oneLine >= floor || !roomForTwoLines || !/\s/.test(text.trim())) {
+    return { fontSizePx: Math.max(0.5, oneLine), lines: [text], wasShrunk: true };
+  }
+  // A tall box: wrap at the minimum size, then shrink if the lines would not fit its height.
+  const lines = wordWrap(text, zoneWidthPx, (t) => measure(t, floor));
+  const longest = Math.max(...lines.map((l) => measure(l, floor)));
+  const byWidth = longest > zoneWidthPx ? floor * (zoneWidthPx / longest) * 0.999 : floor;
+  const byHeight = zoneHeightPx / (lines.length * TEMPLATE_LINE_HEIGHT);
+  return { fontSizePx: Math.max(0.5, Math.min(byWidth, byHeight)), lines, wasShrunk: true };
 }

@@ -1,4 +1,4 @@
-import { repeatPhotosIntoEmpty,
+import { fitTemplateText, repeatPhotosIntoEmpty,
   FONT_MAP,
   calendarLayout,
   chosenCalendarDate,
@@ -406,13 +406,14 @@ function drawTextSlot(ctx: CanvasRenderingContext2D, input: RenderInput, slot: T
   const scale = W / 400;
   const minFont = Math.max(1, (slot.minFontSizePx ?? 8) * scale);
   const maxFont = Math.max(minFont, (slot.maxFontSizePx ?? 32) * scale);
-  const fit = fitTextToZone({
+  // Real font widths, one-line boxes stay on one line: the same fit as the print file (fitTemplateText).
+  const fit = fitTemplateText({
     text: value,
+    fontKey: fontKeyOf(chosen?.fontFamily, slot.defaultFontFamily),
     zoneWidthPx: zone.width,
     zoneHeightPx: zone.height,
     minFontSizePx: minFont,
     maxFontSizePx: maxFont,
-    measureTextWidth: estimateTextWidth,
   });
   if (fit.lines.length > 0) {
     ctx.fillStyle = chosen?.color ?? slot.defaultColor ?? '#000000';
