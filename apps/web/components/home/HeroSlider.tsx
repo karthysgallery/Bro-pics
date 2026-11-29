@@ -12,24 +12,24 @@ const AUTOPLAY_MS = 4500;
 const BANNERS = ['/banners/gallery-wall.png', '/banners/reading-corner.png', '/banners/fireside.png'];
 
 /**
- * The picture rail: three of the shop's own collage designs hang on a bright white wall, a new set with each slide.
- * Real products (flat design pictures with sample photos), each frame opens its product.
+ * The picture rail: three of the shop's own signature frames (the single-photo offer frame, the fan frames and the
+ * new cut-out collages) hang on a bright white wall, a new set with each slide; each frame opens its product.
  */
 const RAIL_SETS: Array<Array<{ slug: string; title: string }>> = [
   [
-    { slug: 'love-heart-anniversary-photo-collage-frame', title: 'Love Heart Anniversary Photo Collage Frame' },
-    { slug: 'christmas-tree-photo-collage-frame', title: 'Christmas Tree Photo Collage Frame' },
-    { slug: 'spotify-song-plaque-photo-collage-frame', title: 'Spotify Song Plaque Photo Collage Frame' },
+    { slug: 'your-photo-frame', title: 'Your Photo Frame' },
+    { slug: 'one-last-vijay-photo-frame', title: 'One Last Vijay Photo Frame' },
+    { slug: 'cutout-photo-collage-frame', title: 'Cutout Photo Collage Frame' },
   ],
   [
-    { slug: 'floral-happy-birthday-photo-collage-frame', title: 'Floral Happy Birthday Photo Collage Frame' },
-    { slug: 'baby-birth-details-photo-collage-frame-pastel', title: 'Baby Birth Details Photo Collage Frame' },
-    { slug: 'baby-12-month-photo-collage-frame-clip-on-rope', title: 'Baby 12 Month Photo Collage Frame Clip On Rope' },
+    { slug: 'cm-of-tamilnadu-photo-frame', title: 'CM of Tamil Nadu Photo Frame' },
+    { slug: 'couple-cutout-mosaic-photo-frame', title: 'Couple Cutout Mosaic Photo Frame' },
+    { slug: 'thalapathy-vijay-photo-frame', title: 'Thalapathy Vijay Photo Frame' },
   ],
   [
-    { slug: 'baby-12-month-milestone-photo-collage-frame', title: 'Baby 12 Month Milestone Photo Collage Frame' },
-    { slug: 'heart-shape-birthday-calendar-photo-collage-frame', title: 'Heart Shape Birthday Calendar Photo Collage Frame' },
-    { slug: 'birthday-heart-10-photo-collage-frame', title: 'Birthday Heart 10 Photo Collage Frame' },
+    { slug: 'chief-minister-of-photo-frame', title: 'Tamil Nadu Chief Minister Photo Frame' },
+    { slug: 'heart-photo-mosaic-collage-frame', title: 'Heart Photo Mosaic Collage Frame' },
+    { slug: 'actor-vijay-photo-frame', title: 'Actor Vijay Photo Frame' },
   ],
 ];
 

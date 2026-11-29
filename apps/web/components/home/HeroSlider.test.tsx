@@ -27,7 +27,7 @@ describe('HeroSlider', () => {
     expect(screen.getByText('Handcrafted with Love')).toBeInTheDocument();
     // One slide: no slide buttons, and the picture rail hangs three of the shop's designs, each linking to its product.
     expect(screen.queryByRole('button', { name: /Show slide/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Christmas Tree Photo Collage Frame' })).toHaveAttribute('href', '/product/christmas-tree-photo-collage-frame');
+    expect(screen.getByRole('link', { name: 'Your Photo Frame' })).toHaveAttribute('href', '/product/your-photo-frame');
   });
 
   it('[FE-26] expands a doc with a heroSlides array into that many slides, sorted by sortOrder', () => {
