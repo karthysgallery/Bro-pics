@@ -5,6 +5,7 @@ import { catalogueGuard } from '../../../../lib/catalogue/guard';
 import { adminApiError } from '../../../../lib/admin-api-error';
 import { writeAuditLog } from '../../../../lib/audit-log';
 import { QuickPriceUpdateSchema } from '../../../../lib/catalogue/quick-prices';
+import { revalidateCategoryPage, revalidateHomepage, revalidateProductPage } from '../../../../lib/revalidate-catalogue';
 import { logger, type Variant } from '@bro-pics/shared';
 
 /**
@@ -41,25 +42,44 @@ export async function PATCH(request: Request): Promise<NextResponse> {
   if (!parsed.success) return adminApiError(400, 'invalid_request', parsed.error.issues[0]?.message ?? 'Invalid prices', { issues: parsed.error.issues });
   const { productId, variants } = parsed.data;
   const ref = db.collection('products').doc(productId);
-  const product = await ref.get();
-  if (!product.exists) return adminApiError(404, 'not_found', 'That product no longer exists.');
-  const existing = new Map((await ref.collection('variants').get()).docs.map((d) => [d.id, d.data() as Variant]));
-  for (const v of variants) if (!existing.has(v.id)) return adminApiError(400, 'invalid_request', 'A size was changed elsewhere. Reload the page and try again.');
-
-  const batch = db.batch();
-  const changes: Array<{ id: string; from: number; to: number; mrpFrom: number; mrpTo: number }> = [];
-  for (const v of variants) {
-    const cur = existing.get(v.id)!;
-    const curMrp = cur.compareAtPrice ?? cur.price;
-    if (cur.price === v.price && curMrp === v.mrp) continue;
-    changes.push({ id: v.id, from: cur.price, to: v.price, mrpFrom: curMrp, mrpTo: v.mrp });
-    batch.update(ref.collection('variants').doc(v.id), { price: v.price, compareAtPrice: v.mrp > v.price ? v.mrp : FieldValue.delete() });
+  type Change = { id: string; from: number; to: number; mrpFrom: number; mrpTo: number };
+  let result: { error: { status: number; code: 'not_found' | 'invalid_request'; message: string } } | { changes: Change[]; slug: string | null; categoryId: string | null };
+  try {
+    // Read and write in one transaction: the sizes checked, the prices written and the product's from-price agree.
+    result = await db.runTransaction(async (tx) => {
+      const product = await tx.get(ref);
+      if (!product.exists) return { error: { status: 404, code: 'not_found' as const, message: 'That product no longer exists.' } };
+      const existing = new Map((await tx.get(ref.collection('variants'))).docs.map((d) => [d.id, d.data() as Variant]));
+      for (const v of variants) if (!existing.has(v.id)) return { error: { status: 400, code: 'invalid_request' as const, message: 'A size was changed elsewhere. Reload the page and try again.' } };
+      const changes: Change[] = [];
+      for (const v of variants) {
+        const cur = existing.get(v.id)!;
+        const curMrp = cur.compareAtPrice ?? cur.price;
+        if (cur.price === v.price && curMrp === v.mrp) continue;
+        changes.push({ id: v.id, from: cur.price, to: v.price, mrpFrom: curMrp, mrpTo: v.mrp });
+        tx.update(ref.collection('variants').doc(v.id), { price: v.price, compareAtPrice: v.mrp > v.price ? v.mrp : FieldValue.delete() });
+      }
+      const data = product.data() as { slug?: string; categoryId?: string };
+      if (changes.length === 0) return { changes, slug: data.slug ?? null, categoryId: data.categoryId ?? null };
+      // The product's "from" price (cards, search) follows its cheapest active size.
+      const activePrices = [...existing.values()].filter((v) => v.isActive).map((v) => variants.find((x) => x.id === v.id)?.price ?? v.price);
+      tx.update(ref, activePrices.length ? { basePrice: Math.min(...activePrices), updatedAt: new Date() } : { updatedAt: new Date() });
+      return { changes, slug: data.slug ?? null, categoryId: data.categoryId ?? null };
+    });
+  } catch (error) {
+    logger.error('Quick price save failed', { productId, error: String(error) });
+    return adminApiError(500, 'internal', 'The prices could not be saved. Please try again.');
   }
+  if ('error' in result) return adminApiError(result.error.status, result.error.code, result.error.message);
+  const { changes } = result;
   if (changes.length === 0) return NextResponse.json({ saved: 0 }, { status: 200 });
-  // The product's "from" price (cards, search) follows its cheapest active size.
-  const activePrices = [...existing.values()].filter((v) => v.isActive).map((v) => variants.find((x) => x.id === v.id)?.price ?? v.price);
-  batch.update(ref, { basePrice: Math.min(...activePrices), updatedAt: new Date() });
-  await batch.commit();
+  // The shop pages that show this price refresh now rather than at their next timed refresh.
+  if (result.slug) revalidateProductPage(result.slug);
+  if (result.categoryId) {
+    const category = await db.collection('categories').doc(result.categoryId).get();
+    if (category.exists) revalidateCategoryPage(String(category.get('slug')));
+  }
+  revalidateHomepage();
   await writeAuditLog(db, { actorUid: uid, action: 'product.prices_update', resource: 'product', resourceId: productId, details: { changes } }).catch((error) =>
     logger.error('Failed to write audit log', { productId, error: String(error) })
   );
