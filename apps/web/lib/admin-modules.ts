@@ -46,6 +46,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     icon: 'products',
     pages: [
       { label: 'Products', href: '/admin/products', permission: 'catalogue:read', icon: 'products' },
+      { label: 'Prices', href: '/admin/prices', permission: 'catalogue:read', icon: 'products' },
       { label: 'Collage designs', href: '/admin/personalization-templates', permission: 'catalogue:read', icon: 'templates' },
       { label: 'Categories', href: '/admin/categories', permission: 'catalogue:read', icon: 'categories' },
       { label: 'Collections', href: '/admin/collections', permission: 'catalogue:read', icon: 'collections' },
