@@ -1,4 +1,4 @@
-import { fitTemplateText, repeatPhotosIntoEmpty,
+import { TEMPLATE_TEXT_WIDTH_SHARE, fitTemplateText, repeatPhotosIntoEmpty,
   FONT_MAP,
   calendarLayout,
   chosenCalendarDate,
@@ -421,7 +421,9 @@ function drawTextSlot(ctx: CanvasRenderingContext2D, input: RenderInput, slot: T
     ctx.textBaseline = 'alphabetic';
     const lineHeight = fit.fontSizePx * 1.2;
     const startY = zone.y + (zone.height - fit.lines.length * lineHeight) / 2 + fit.fontSizePx;
-    const x = alignedX(slot, zone);
+    // Left/right text starts inside the same side margin the fit leaves (TEMPLATE_TEXT_WIDTH_SHARE).
+    const inset = (zone.width * (1 - TEMPLATE_TEXT_WIDTH_SHARE)) / 2;
+    const x = alignedX(slot, { x: zone.x + inset, width: zone.width - 2 * inset });
     if (slot.glow) {
       // Neon glow: two blurred passes in the glow colour under the letters (the print draws the same two passes).
       ctx.save();

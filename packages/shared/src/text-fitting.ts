@@ -160,6 +160,9 @@ export interface TemplateTextFitInput {
   maxFontSizePx?: number;
 }
 
+/** Share of the box width text may use (the rest is an even margin at both sides). */
+export const TEMPLATE_TEXT_WIDTH_SHARE = 0.92;
+
 /** Line height used by both renderers (font size × this). */
 export const TEMPLATE_LINE_HEIGHT = 1.2;
 
@@ -173,7 +176,9 @@ export const TEMPLATE_LINE_HEIGHT = 1.2;
  * preview and the print file give the same result at any resolution.
  */
 export function fitTemplateText(input: TemplateTextFitInput): TextFitResult {
-  const { text, fontKey, zoneWidthPx, zoneHeightPx } = input;
+  const { text, fontKey, zoneHeightPx } = input;
+  // A little breathing room at the box's sides (4% each), so letters never touch a design edge or the paper's edge.
+  const zoneWidthPx = input.zoneWidthPx * TEMPLATE_TEXT_WIDTH_SHARE;
   const max = input.maxFontSizePx ?? 32;
   const min = input.minFontSizePx ?? 8;
   if (!text.trim()) return { fontSizePx: max, lines: [], wasShrunk: false };

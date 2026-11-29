@@ -14,7 +14,7 @@ describe('fitTemplateText (template designs: editor and print)', () => {
     const text = 'Aadhya Lakshmi Narayanan Krishnamoorthy';
     const r = fitTemplateText({ ...box, text });
     expect(r.lines).toEqual([text]);
-    expect(fontTextWidth('great-vibes', text, r.fontSizePx)).toBeLessThanOrEqual(box.zoneWidthPx);
+    expect(fontTextWidth('great-vibes', text, r.fontSizePx)).toBeLessThanOrEqual(box.zoneWidthPx * 0.92);
     expect(r.fontSizePx * TEMPLATE_LINE_HEIGHT).toBeLessThanOrEqual(box.zoneHeightPx * TEMPLATE_LINE_HEIGHT);
   });
 

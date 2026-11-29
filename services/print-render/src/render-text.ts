@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FONT_MAP, FALLBACK_FONTS, fontEntryForKey, fontKeyFromCssVar, type FontEntry } from '@bro-pics/shared';
-import { estimateTextWidth, fitTemplateText, fitTextToZone, type TextFitResult } from '@bro-pics/shared';
+import { estimateTextWidth, fitTemplateText, fitTextToZone, TEMPLATE_TEXT_WIDTH_SHARE, type TextFitResult } from '@bro-pics/shared';
 import { fractionRectToCanvasRect, type Rect } from '@bro-pics/shared';
 
 /**
@@ -122,7 +122,10 @@ export function buildTextZoneSvg(
   const fallbacks = resolvedFallbackFonts();
 
   // Convert zone fractions → print-resolution px
-  const zoneRect = fractionRectToCanvasRect(field.zoneRect, printWidthPx, printHeightPx);
+  const fullZone = fractionRectToCanvasRect(field.zoneRect, printWidthPx, printHeightPx);
+  // Template text: left/right text starts inside the same side margin the fit leaves (as in the shop preview).
+  const inset = field.fit === 'font' ? (fullZone.width * (1 - TEMPLATE_TEXT_WIDTH_SHARE)) / 2 : 0;
+  const zoneRect = { ...fullZone, x: fullZone.x + inset, width: fullZone.width - 2 * inset };
 
   // Scale font sizes from editor canvas (400px) to print resolution
   const scaleFactor = printWidthPx / editorCanvasSize;
@@ -135,7 +138,7 @@ export function buildTextZoneSvg(
       ? fitTemplateText({
           text: field.value,
           fontKey: fontKeyFromCssVar(field.fontKeyOrCssVar) ?? field.fontKeyOrCssVar,
-          zoneWidthPx: zoneRect.width,
+          zoneWidthPx: fullZone.width,
           zoneHeightPx: zoneRect.height,
           minFontSizePx: minFont,
           maxFontSizePx: maxFont,
