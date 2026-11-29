@@ -240,14 +240,18 @@ export async function POST(request: Request): Promise<NextResponse> {
   const productSnaps = await Promise.all(distinctProductIds.map((id) => db.collection('products').doc(id).get()));
   const titleByProductId = new Map<string, string>();
   const templateIdByProductId = new Map<string, string | null>();
+  const previewHiddenProductIds = new Set<string>();
   productSnaps.forEach((snap, index) => {
-    const data = snap.exists ? (snap.data() as { title?: unknown; personalizationTemplateId?: unknown } | undefined) : undefined;
+    const data = snap.exists ? (snap.data() as { title?: unknown; personalizationTemplateId?: unknown; customerPreview?: { hidden?: unknown } } | undefined) : undefined;
+    // The customer did not see this design before ordering: the team shares it on WhatsApp (shown in Admin).
+    if (data?.customerPreview?.hidden === true) previewHiddenProductIds.add(distinctProductIds[index]);
     const title = data?.title;
     if (typeof title === 'string' && title.length > 0) titleByProductId.set(distinctProductIds[index], title);
     templateIdByProductId.set(distinctProductIds[index], typeof data?.personalizationTemplateId === 'string' ? data.personalizationTemplateId : null);
   });
   for (const line of priced) {
     line.title = titleByProductId.get(line.productId) ?? line.title;
+    if (previewHiddenProductIds.has(line.productId)) line.previewHidden = true;
   }
 
   // Verify every referenced customization belongs to the caller BEFORE any

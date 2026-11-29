@@ -94,6 +94,8 @@ interface BuyBoxProps {
   children?: React.ReactNode;
   /** Show the short print-quality notice under the buy buttons (products the customer adds their own photos to). */
   printQualityNotice?: boolean;
+  /** A message shown right above the order buttons (e.g. "Your preview will be shared on WhatsApp within 24 hours"). */
+  buyNotice?: string | null;
 }
 
 // Where Buy now goes: checkout, through the WhatsApp sign-in when signed out.
@@ -122,6 +124,7 @@ export function BuyBox({
   onFinishChange,
   children,
   printQualityNotice = false,
+  buyNotice = null,
 }: BuyBoxProps) {
   const [quantity, setQuantity] = useState(1);
   const [ownFinish, setOwnFinish] = useState<'glitter' | undefined>(undefined);
@@ -454,6 +457,12 @@ export function BuyBox({
           <p className="text-xs text-ink/60">{personalizationReason}</p>
         )}
         {submitError && <p className="text-xs text-alert">{submitError}</p>}
+        {buyNotice && (
+          <p role="note" className="flex items-start gap-2 rounded-xl border border-[#1f9d55]/40 bg-[#1f9d55]/5 px-3 py-2.5 text-xs leading-relaxed text-ink">
+            <svg className="mt-px h-4 w-4 shrink-0 text-[#1f9d55]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2z" /></svg>
+            <span>{buyNotice}</span>
+          </p>
+        )}
 
         <Button
           onClick={handleAddToCart}

@@ -310,6 +310,7 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
         unitPriceSnapshot: item.unitPrice,
         qty: item.qty,
         ...(item.previewPath && { previewPath: item.previewPath }),
+        ...(item.previewHidden && { previewHidden: true as const }),
         ...(productSlugs.get(item.productId) && { productSlug: productSlugs.get(item.productId) }),
       });
       showToast('Added to cart', 'success');

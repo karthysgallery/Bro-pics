@@ -134,6 +134,11 @@ function TemplateEditorSession({
     }
     return null;
   }, [media]);
+  // The finished design is not shown to the customer on this product: the team shares it on WhatsApp after the order.
+  const previewHidden = product.customerPreview?.hidden === true;
+  const previewNotice =
+    product.customerPreview?.notice?.trim() ||
+    'Your personalized preview will be shared with you on WhatsApp within 24 hours after you submit your photos.';
   const printPicture = product.artwork?.url || autoPrint || (template.photoSlots.length > 1 ? product.primaryImageUrl : null) || product.samplePhotos?.[0] || product.primaryImageUrl || null;
   const portraitDesign = template.canvas.height >= template.canvas.width;
   // "Premium Quality. Crafted Layer by Layer.": drawn with this product's own picture as the print.
@@ -320,7 +325,10 @@ function TemplateEditorSession({
       const line = {
         title: `${product.title} — ${selectedVariant.sizeLabel}${cleanState.photosVia === 'whatsapp' ? ' (photos on WhatsApp)' : ''}`,
         unitPriceSnapshot: selectedVariant.price + finishExtra,
+        // The design picture is still made for the team; a hidden-preview product marks the line so the cart shows
+        // the product's own picture instead.
         ...(previewPath && { previewPath }),
+        ...(previewHidden && { previewHidden: true as const }),
         ...(finish && { finish, finishExtra }),
         personalization: { templateId: template.id, templateVersion: template.version, state: cleanState },
       };
@@ -417,7 +425,7 @@ function TemplateEditorSession({
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
         <div ref={previewRef} className="min-w-0 lg:self-stretch">
-        <CustomizerPreview customizer={customizer} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} />
+        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} />
         </div>
         <BuyBox
           product={product}
@@ -440,10 +448,11 @@ function TemplateEditorSession({
           finish={finish}
           onFinishChange={setChosenFinish}
           printQualityNotice={!fixedDesign && template.photoSlots.length > 0}
+          buyNotice={previewHidden ? previewNotice : null}
         >
           {!fixedDesign && (
             <div ref={controlsRef} className={`scroll-mt-28 rounded-2xl transition-shadow duration-300 ${highlightControls ? 'shadow-[0_0_0_3px_rgb(var(--color-gold))]' : ''}`}>
-              <CustomizerControls customizer={customizer} onAddPhotos={addPhotos} onRequestPhoto={requestPhoto} onEditPhoto={editPhoto} />
+              <CustomizerControls customizer={customizer} onAddPhotos={addPhotos} onRequestPhoto={requestPhoto} onEditPhoto={editPhoto} previewNotice={previewHidden ? previewNotice : null} />
             </div>
           )}
         </BuyBox>

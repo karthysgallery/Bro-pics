@@ -8,6 +8,8 @@ export interface PricedCartLine {
   unitPrice: number;
   qty: number;
   previewPath: string | null;
+  /** The customer was not shown this design before ordering (set from the product, server-side). */
+  previewHidden?: true;
   // Variant details frozen onto the order (see OrderItemSchema).
   sku: string;
   sizeLabel: string;

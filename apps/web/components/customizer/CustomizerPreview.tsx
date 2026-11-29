@@ -31,6 +31,11 @@ interface CustomizerPreviewProps {
   views?: GalleryViewId[];
   /** Photos shown right after the first view (e.g. "How it's made"). */
   photosAfterFirst?: GalleryPhoto[];
+  /**
+   * The product does not show the customer their finished design (the team shares it on WhatsApp after the order):
+   * only the product's own pictures are shown, never a picture made from the customer's photos.
+   */
+  previewHidden?: boolean;
 }
 
 function ToolButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
@@ -53,7 +58,7 @@ function ToolButton({ icon, label, onClick, disabled }: { icon: IconName; label:
  * (editable) and the same design framed in a bedroom, a hall and on a table.
  * Until the first photo is added every view shows the product's own picture.
  */
-export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst }: CustomizerPreviewProps) {
+export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst, previewHidden = false }: CustomizerPreviewProps) {
   const { template, state, activeSlotId } = customizer;
   const [view, setView] = useState<GalleryViewId>('plain');
   const [roomImage, setRoomImage] = useState<string | null>(null);
@@ -84,7 +89,7 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
 
   // The rooms (and their thumbnails) show the finished design, framed, rebuilt as the design changes.
   useEffect(() => {
-    if (photoCount === 0 && !fixedDesign && !addOn) {
+    if (previewHidden || (photoCount === 0 && !fixedDesign && !addOn)) {
       setRoomImage(null);
       return;
     }
@@ -106,6 +111,30 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
   const activePhoto = activeSlotId ? state.slots[activeSlotId] : undefined;
 
   const editing = view === 'plain' && photoCount > 0;
+
+  if (previewHidden) {
+    return (
+      <div ref={rootRef} className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">
+        <PreviewGallery
+          defaultImageUrl={defaultImageUrl}
+          personalizedImageUrl={null}
+          hasPersonalization={false}
+          frameInches={frameInches}
+          cutOut={false}
+          alt={productTitle}
+          view={view}
+          onViewChange={setView}
+          showEditor={false}
+          photos={photos}
+          views={views as never}
+          photosAfterFirst={photosAfterFirst}
+        >
+          {null}
+        </PreviewGallery>
+        <p className="px-1 text-center text-2xs text-ink/55">Sample design shown. Your photos go into this design, and we share your finished design with you on WhatsApp.</p>
+      </div>
+    );
+  }
 
   return (
     <div ref={rootRef} className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">

@@ -19,7 +19,8 @@ export default function CartPage() {
   const shippingSettings = useShippingSettings();
   const [promoCode, setPromoCode] = useState('');
 
-  const previewPathsKey = [...new Set(items.map((i) => i.previewPath).filter((p): p is string => !!p))].join(',');
+  // A product that hides the finished design from the customer never shows it here either.
+  const previewPathsKey = [...new Set(items.filter((i) => !i.previewHidden).map((i) => i.previewPath).filter((p): p is string => !!p))].join(',');
   useEffect(() => {
     if (!previewPathsKey) return;
     let cancelled = false;
@@ -78,7 +79,7 @@ export default function CartPage() {
               {items.map((item) => (
                 <div key={`${item.variantId}-${item.personalizationId}`} className="py-6 flex flex-col sm:flex-row gap-5 items-start">
                   <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-tint overflow-hidden border border-line flex-shrink-0">
-                    {item.previewPath && previewUrls.get(item.previewPath) ? (
+                    {!item.previewHidden && item.previewPath && previewUrls.get(item.previewPath) ? (
                       <Image src={previewUrls.get(item.previewPath)!} alt={item.title} fill sizes="128px" className="object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-xs text-ink/40">Frame</div>

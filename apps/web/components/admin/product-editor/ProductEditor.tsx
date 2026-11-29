@@ -87,6 +87,8 @@ interface State {
   glitter: { enabled: boolean; extraPrice: number };
   /** Photo/collage frames: the example picture the shop photos show (the stock sample when none). */
   samplePhotos: string[];
+  /** Hide the finished design from the customer (the team shares it on WhatsApp after the order), and the notice shown. */
+  customerPreview: { hidden: boolean; notice?: string };
 }
 
 const EMPTY: State = {
@@ -122,6 +124,7 @@ const EMPTY: State = {
   autoPhotoKey: null,
   glitter: { enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA },
   samplePhotos: [],
+  customerPreview: { hidden: false },
 };
 
 const TYPES: Array<{ type: ProductType; title: string; text: string; example: string; art: ReactNode }> = [
@@ -607,6 +610,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         gallery: gallery.filter((g) => g.mediaId).map((g) => ({ mediaId: g.mediaId!, alt: g.alt, auto: Boolean(g.auto), ...(g.role && { role: g.role }) })),
         autoPhotoKey,
         glitter: s.glitter,
+        customerPreview: s.customerPreview.hidden ? { hidden: true, ...(s.customerPreview.notice?.trim() && { notice: s.customerPreview.notice.trim() }) } : { hidden: false },
         samplePhotos: s.productType === 'ready_made' ? [] : s.samplePhotos,
         artworkMediaId: s.productType === 'ready_made' ? (s.artwork?.mediaId ?? null) : null,
         collageTemplateId: s.productType === 'collage' ? s.collageTemplateId : null,
@@ -1003,6 +1007,41 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                 </div>
               )}
             </div>
+            {s.productType !== 'ready_made' && (
+              <div className="mt-4 rounded-2xl border border-line p-4">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 accent-[#1a1a1a]"
+                    checked={s.customerPreview.hidden}
+                    onChange={(e) => set({ customerPreview: { ...s.customerPreview, hidden: e.target.checked } })}
+                  />
+                  <span>
+                    <strong className="block text-sm text-ink">Don&apos;t show the finished design to the customer</strong>
+                    <span className="text-xs text-ink/60">
+                      Customers add their photos (and text) but don&apos;t see the final design before ordering. Your team sees it on the order page and shares it on WhatsApp.
+                    </span>
+                  </span>
+                </label>
+                {s.customerPreview.hidden && (
+                  <div className="mt-3 space-y-1 pl-7">
+                    <label className="text-xs font-semibold text-ink/70" htmlFor="preview-notice">
+                      Message shown to the customer (by the photos and the order buttons)
+                    </label>
+                    <textarea
+                      id="preview-notice"
+                      rows={2}
+                      maxLength={300}
+                      className={field}
+                      placeholder="Your personalized collage preview will be shared with you on WhatsApp within 24 hours after submitting your photos."
+                      value={s.customerPreview.notice ?? ''}
+                      onChange={(e) => set({ customerPreview: { ...s.customerPreview, notice: e.target.value } })}
+                    />
+                    <span className="text-2xs text-ink/50">Leave empty to use the message shown in grey above. Only promise what your team will do: the message is not sent automatically.</span>
+                  </div>
+                )}
+              </div>
+            )}
           </Section>
 
           {/* 6. Photos */}

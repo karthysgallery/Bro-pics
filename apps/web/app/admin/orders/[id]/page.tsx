@@ -490,6 +490,11 @@ export default function AdminOrderDetailPage({ params }: OrderDetailPageProps) {
                           Qty: <strong className="text-ink">{item.qty}</strong> × {formatPaise(item.unitPrice)}
                           {frameLabel ? ' (share of the combo price)' : ''}
                           {item.finish === 'glitter' && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Glitter finish{item.finishExtra ? ` +${formatPaise(item.finishExtra)}` : ''}</span>}
+                          {item.previewHidden && (
+                            <span className="ml-2 rounded-full bg-[#1f9d55]/10 px-2 py-0.5 text-xs font-semibold text-[#14703c]" title="The customer did not see this design before ordering. Download the preview below and send it on WhatsApp.">
+                              Send preview on WhatsApp (customer has not seen it)
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>

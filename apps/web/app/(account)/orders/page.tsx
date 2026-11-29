@@ -76,7 +76,7 @@ export default function OrdersPage() {
               const summary = firstItem
                 ? { title: firstItem.title, qty: firstItem.qty, lineCount: itemsSnapshot.docs.length }
                 : null;
-              const thumb = firstItem?.previewPath ? await resolveMediaUrl(firstItem.previewPath, idToken) : null;
+              const thumb = firstItem?.previewPath && !firstItem.previewHidden ? await resolveMediaUrl(firstItem.previewPath, idToken) : null;
               return [id, thumb, summary] as const;
             } catch {
               return [id, null, null] as const;

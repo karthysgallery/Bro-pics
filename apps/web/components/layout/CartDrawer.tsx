@@ -42,7 +42,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   // a signed URL persisted at add-to-cart time would be expired for any
   // cart reopened an hour later. Resolve a fresh one per distinct path
   // whenever the drawer opens or the set of paths changes.
-  const previewPathsKey = [...new Set(items.map((i) => i.previewPath).filter((p): p is string => !!p))].join(',');
+  const previewPathsKey = [...new Set(items.filter((i) => !i.previewHidden).map((i) => i.previewPath).filter((p): p is string => !!p))].join(',');
   useEffect(() => {
     if (!isOpen || !previewPathsKey) return;
     let cancelled = false;
@@ -147,7 +147,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                 return (
                 <li key={`${item.variantId}-${item.personalizationId}`} className="flex gap-3 py-4">
                   <div className="relative w-16 h-16 shrink-0 rounded-md bg-tint overflow-hidden">
-                    {item.previewPath && previewUrls.get(item.previewPath) && (
+                    {!item.previewHidden && item.previewPath && previewUrls.get(item.previewPath) && (
                       <Image src={previewUrls.get(item.previewPath)!} alt={item.title} fill sizes="64px" className="object-cover" />
                     )}
                   </div>

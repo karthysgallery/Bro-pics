@@ -26,6 +26,9 @@ export interface CartLine {
   // is only what the cart showed: the server prices the finish itself from the product (see order-pricing).
   finish?: 'glitter';
   finishExtra?: number;
+  // The product hides the finished design from the customer: the cart shows the product's picture, not the design
+  // (previewPath is still kept, for the team).
+  previewHidden?: true;
 }
 
 function lineKey(line: CartLine): string {

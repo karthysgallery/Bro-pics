@@ -12,6 +12,8 @@ export const OrderItemSchema = z.object({
   qty: z.number().int().positive(),
   // A Storage object path, never a signed URL — see Upload.originalPath.
   previewPath: z.string().nullable(),
+  /** The customer was not shown the finished design before ordering: the team shares it on WhatsApp. */
+  previewHidden: z.literal(true).optional(),
   // Variant details as they were at the moment of purchase, copied from the
   // server-side variant at create-order. An order is a historical record: if
   // the variant is later renamed, resized or deleted, the order (and what

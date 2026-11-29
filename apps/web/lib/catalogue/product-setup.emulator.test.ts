@@ -52,7 +52,7 @@ describe.skipIf(!enabled)('guided product save (Firestore emulator)', { timeout:
       { widthIn: 12, heightIn: 18, frameModelId: gold, mrp: 179900, price: 149900, cost: 60000, isActive: true },
       { widthIn: 8, heightIn: 10, frameModelId: gold, mrp: 89900, price: 69900, cost: 28000, isActive: true },
     ],
-    gallery: [], artworkMediaId: `art_${run}`, collageTemplateId: null, autoPhotoKey: null, glitter: { enabled: false, extraPrice: 10000 }, samplePhotos: [],
+    gallery: [], artworkMediaId: `art_${run}`, collageTemplateId: null, autoPhotoKey: null, customerPreview: { hidden: false }, glitter: { enabled: false, extraPrice: 10000 }, samplePhotos: [],
     ...over,
   });
 

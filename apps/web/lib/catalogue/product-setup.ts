@@ -101,6 +101,11 @@ export const ProductSetupBodySchema = z
       .object({ enabled: z.boolean(), extraPrice: z.number().int().min(0, 'The glitter extra cannot be negative.').max(MAX_GLITTER_EXTRA, 'That glitter extra is too large — enter the amount in rupees, e.g. 100.') })
       .strict()
       .default({ enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA }),
+    /** Hide the finished design from the customer (the team shares it on WhatsApp after the order), and the notice shown. */
+    customerPreview: z
+      .object({ hidden: z.boolean(), notice: z.string().trim().max(300).optional() })
+      .strict()
+      .default({ hidden: false }),
     /** Ready-made: the high-resolution artwork (media library id). */
     artworkMediaId: z.string().min(1).nullable().default(null),
     /** Collage: the design made in the template builder. */
@@ -342,6 +347,7 @@ export async function saveProductSetup(db: Firestore, store: ArtworkStore, produ
     artwork,
     autoPhotoKey: body.autoPhotoKey,
     glitter: body.glitter,
+    customerPreview: body.customerPreview.hidden ? { hidden: true, ...(body.customerPreview.notice && { notice: body.customerPreview.notice }) } : { hidden: false },
     // Examples for the customer's empty photo spaces: only photo and collage frames use them.
     samplePhotos: body.productType === 'ready_made' ? [] : body.samplePhotos,
     photoSlots,
@@ -469,6 +475,7 @@ export async function loadProductSetup(db: Firestore, productId: string) {
       autoPhotoKey: (p as Product & { autoPhotoKey?: string | null }).autoPhotoKey ?? null,
       glitter: p.glitter ?? { enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA },
       samplePhotos: p.samplePhotos ?? [],
+      customerPreview: p.customerPreview ?? { hidden: false },
       collageTemplateId: productType === 'collage' ? (p.personalizationTemplateId ?? null) : null,
       primaryImageUrl: p.primaryImageUrl ?? '',
     },

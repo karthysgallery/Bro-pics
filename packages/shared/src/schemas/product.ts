@@ -132,6 +132,12 @@ export const ProductSchema = z.object({
   glitter: z.object({ enabled: z.boolean(), extraPrice: z.number().int().nonnegative() }).optional(),
   /** Photo and collage frames: example pictures shown in the empty photo spaces of the customer's preview until they add their own (one per space; they repeat when fewer). Never printed. */
   samplePhotos: z.array(z.string().min(1).max(500)).max(40).optional(),
+  /**
+   * The customer does NOT see their finished design before ordering: they add photos (and text), and the team shares
+   * the design on WhatsApp after the order. The design picture is still made, for the team only (Admin order page).
+   * `notice` is the message shown by the photo upload and the order buttons.
+   */
+  customerPreview: z.object({ hidden: z.boolean(), notice: z.string().max(300).optional() }).optional(),
 });
 
 export type Product = z.infer<typeof ProductSchema>;
