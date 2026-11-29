@@ -22,6 +22,8 @@ interface AdminReview {
   status: string;
   featured?: boolean;
   moderationNote?: string | null;
+  authorName?: string;
+  photoUrls?: string[];
 }
 
 export default function AdminReviewsPage() {
@@ -33,6 +35,25 @@ export default function AdminReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [ratingFilter, setRatingFilter] = useState<string>('all');
+  const [productFilter, setProductFilter] = useState<string>('all');
+  const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Products for the "filter by product" list (once).
+  useEffect(() => {
+    if (!user) return;
+    void (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/admin/products', { headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) return;
+        const data = (await res.json()) as { products?: Array<{ id: string; title: string }> };
+        setProducts((data.products ?? []).map((p) => ({ id: p.id, title: p.title })).sort((a, b) => a.title.localeCompare(b.title)));
+      } catch {
+        /* the filter just stays at "All products" */
+      }
+    })();
+  }, [user]);
 
   // Moderation notes map
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});
@@ -47,6 +68,9 @@ export default function AdminReviewsPage() {
       let url = `/api/staff/reviews?status=${activeTab}`;
       if (ratingFilter !== 'all') {
         url += `&rating=${ratingFilter}`;
+      }
+      if (productFilter !== 'all') {
+        url += `&productId=${encodeURIComponent(productFilter)}`;
       }
       if (searchQuery.trim()) {
         url += `&q=${encodeURIComponent(searchQuery.trim())}`;
@@ -67,7 +91,24 @@ export default function AdminReviewsPage() {
 
   useEffect(() => {
     fetchReviews();
-  }, [user, activeTab, ratingFilter]);
+  }, [user, activeTab, ratingFilter, productFilter]);
+
+  const handleDelete = async (rev: AdminReview) => {
+    if (!user || deletingId) return;
+    if (!window.confirm('Delete this review for good, with its photos? This cannot be undone. (To only take it off the shop, use Hide.)')) return;
+    setDeletingId(rev.id);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/staff/reviews/${rev.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error('Could not delete the review');
+      showToast('Review deleted', 'success');
+      setReviews((prev) => prev.filter((r) => r.id !== rev.id));
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not delete the review', 'error');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   // Moderate review action
   const handleModerate = async (id: string, action: 'approve' | 'reject') => {
@@ -91,7 +132,7 @@ export default function AdminReviewsPage() {
         throw new Error(err.error || 'Moderation failed');
       }
 
-      showToast(`Review ${action === 'approve' ? 'approved' : 'rejected'}`, 'success');
+      showToast(activeTab === 'approved' ? 'Review hidden from the shop' : activeTab === 'rejected' ? 'Review shown on the shop again' : `Review ${action === 'approve' ? 'approved' : 'rejected'}`, 'success');
       setReviews((prev) => prev.filter((r) => r.id !== id));
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error moderating review';
@@ -148,6 +189,20 @@ export default function AdminReviewsPage() {
             <option value="1">1 Star</option>
           </select>
 
+          <select
+            value={productFilter}
+            onChange={(e) => setProductFilter(e.target.value)}
+            aria-label="Filter by product"
+            className="max-w-[14rem] px-3 py-1.5 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
+          >
+            <option value="all">All products</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+
           <input
             type="text"
             value={searchQuery}
@@ -180,7 +235,8 @@ export default function AdminReviewsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <RatingStars rating={rev.rating} size={14} />
-                  <h3 className="text-xs font-bold text-ink">{rev.title}</h3>
+                  <h3 className="text-xs font-bold text-ink">{rev.title || <span className="font-normal text-ink/50">(no title)</span>}</h3>
+                  {rev.authorName && <span className="text-2xs text-ink/70">by {rev.authorName}</span>}
                   {rev.isVerified && (
                     <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                       Verified Purchase
@@ -203,6 +259,17 @@ export default function AdminReviewsPage() {
               <p className="text-xs text-ink/80 leading-relaxed bg-field/30 p-3 rounded-xl border border-line/40">
                 &quot;{rev.body}&quot;
               </p>
+
+              {rev.photoUrls && rev.photoUrls.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {rev.photoUrls.map((u) => (
+                    <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="block h-20 w-20 overflow-hidden rounded-lg border border-line bg-field" title="Open the photo full size">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={u} alt="Customer's review photo" className="h-full w-full object-cover" loading="lazy" />
+                    </a>
+                  ))}
+                </div>
+              )}
 
               {/* Moderation Controls */}
               {activeTab === 'pending' ? (
@@ -235,9 +302,29 @@ export default function AdminReviewsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="pt-2 border-t border-line flex items-center justify-between text-2xs text-ink/50">
-                  <span>Status: <strong className="capitalize text-ink">{rev.status}</strong></span>
-                  {rev.moderationNote && <span>Staff Note: {rev.moderationNote}</span>}
+                <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-2xs text-ink/50">
+                  <span>
+                    Status: <strong className="capitalize text-ink">{rev.status === 'rejected' ? 'hidden / rejected' : rev.status}</strong>
+                    {rev.moderationNote && <span className="ml-2">Staff note: {rev.moderationNote}</span>}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={moderatingId === rev.id}
+                      onClick={() => handleModerate(rev.id, rev.status === 'approved' ? 'reject' : 'approve')}
+                      className="px-3 py-1.5 rounded-xl border border-line text-ink hover:border-ink text-xs font-semibold disabled:opacity-50"
+                    >
+                      {rev.status === 'approved' ? 'Hide from shop' : 'Show on shop'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === rev.id}
+                      onClick={() => handleDelete(rev)}
+                      className="px-3 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold disabled:opacity-50"
+                    >
+                      {deletingId === rev.id ? 'Deleting…' : 'Delete'}
+                    </button>
+                  </span>
                 </div>
               )}
             </div>

@@ -5,6 +5,7 @@ import { getAdminApp } from '../../../../lib/firebase-admin';
 import { requirePermission } from '../../../../lib/require-permission';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 import { ReviewStatusSchema } from '@bro-pics/shared';
+import { buildPublicMediaUrl } from '../../../../lib/media-public-url';
 
 interface ReviewRow {
   id: string;
@@ -20,9 +21,14 @@ interface ReviewRow {
   featured?: boolean;
   placement?: string | null;
   moderationNote?: string | null;
+  authorName?: string;
+  /** Public links to the review's photos, for the moderation screen. */
+  photoUrls: string[];
 }
 
 interface RawReviewData {
+  authorName?: string;
+  media?: string[];
   productId: string;
   userId: string;
   orderId?: string;
@@ -107,6 +113,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       featured: data.featured,
       placement: data.placement,
       moderationNote: data.moderationNote,
+      authorName: data.authorName,
+      photoUrls: (data.media ?? []).map((p) => buildPublicMediaUrl(p)),
     };
   });
 

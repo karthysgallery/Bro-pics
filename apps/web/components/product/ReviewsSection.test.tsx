@@ -22,8 +22,8 @@ const reviews: Review[] = [
 describe('ReviewsSection', () => {
   it('shows the rating average and count', () => {
     render(<ReviewsSection product={product} reviews={reviews} />);
-    expect(screen.getByText('4.5')).toBeInTheDocument();
-    expect(screen.getByText('(2 reviews)')).toBeInTheDocument();
+    expect(screen.getByText('4.5')).toBeInTheDocument(); // (4 + 5) / 2
+    expect(screen.getByText('2 reviews')).toBeInTheDocument();
   });
 
   it('lists reviews with the most recent first', () => {

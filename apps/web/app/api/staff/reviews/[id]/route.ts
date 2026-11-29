@@ -1,6 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { getAdminApp } from '../../../../../lib/firebase-admin';
 import { requirePermission } from '../../../../../lib/require-permission';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
@@ -80,4 +81,31 @@ export async function PATCH(
   }).catch((error) => logger.error('Failed to write audit log', { reviewId: id, error: String(error) }));
 
   return NextResponse.json({ id, ...update }, { status: 200 });
+}
+
+/** Deletes a review for good (spam, a customer's request), with its photos. Hiding it is "reject" on /moderate. */
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }): Promise<NextResponse> {
+  const rateLimit = checkRateLimit(request, 'staff');
+  if (!rateLimit.allowed) {
+    return NextResponse.json({ error: 'Too many requests, please try again shortly' }, { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) } });
+  }
+  const permission = await requirePermission(request, 'reviews:moderate');
+  if (!permission.ok) return NextResponse.json({ error: 'Staff access required' }, { status: permission.status });
+  const { id } = await context.params;
+  const db = getFirestore(getAdminApp());
+  const ref = db.collection('reviews').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return NextResponse.json({ error: 'Review not found' }, { status: 404 });
+  const data = snap.data() as { productId?: string; media?: string[]; rating?: number };
+  await ref.delete();
+  const bucket = getStorage(getAdminApp()).bucket();
+  await Promise.all((data.media ?? []).map((p) => bucket.file(p).delete().catch(() => undefined)));
+  await writeAuditLog(db, {
+    actorUid: permission.uid,
+    action: 'review.delete',
+    resource: 'review',
+    resourceId: id,
+    details: { productId: data.productId ?? null, rating: data.rating ?? null, photos: (data.media ?? []).length },
+  }).catch((error) => logger.error('Failed to write audit log', { reviewId: id, error: String(error) }));
+  return NextResponse.json({ deleted: true }, { status: 200 });
 }

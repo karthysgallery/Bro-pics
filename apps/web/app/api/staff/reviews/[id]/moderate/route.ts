@@ -46,11 +46,11 @@ export async function POST(
     return NextResponse.json({ error: 'Review not found' }, { status: 404 });
   }
   const current = reviewDoc.data() as { status: string };
-  if (current.status !== 'pending') {
-    return NextResponse.json({ error: 'Review is not pending' }, { status: 409 });
-  }
-
   const nextStatus = action === 'approve' ? 'approved' : 'rejected';
+  // Pending reviews are decided; an approved review can later be hidden (reject) and a rejected one restored.
+  if (current.status === nextStatus) {
+    return NextResponse.json({ error: `Review is already ${nextStatus}` }, { status: 409 });
+  }
   const update: Record<string, unknown> = { status: nextStatus };
   if (typeof note === 'string') {
     update.moderationNote = note;

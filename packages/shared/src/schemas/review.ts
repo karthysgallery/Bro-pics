@@ -17,8 +17,11 @@ export const ReviewSchema = z.object({
   userId: z.string(),
   orderId: z.string().optional(),
   rating: z.number().int().min(1).max(5),
-  title: z.string().min(1),
+  /** Optional headline (older reviews always have one). */
+  title: z.string(),
   body: z.string().min(1),
+  /** The name the customer chose to show with their review (absent on older reviews). */
+  authorName: z.string().max(40).optional(),
   // [ABE-22] Storage paths (e.g. `public/reviews/{id}/photo.jpg`), never
   // full URLs — same convention `MediaAssetSchema.path` and every upload-
   // url-minted path this codebase already uses, so a display consumer
