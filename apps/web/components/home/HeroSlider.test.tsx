@@ -25,8 +25,9 @@ describe('HeroSlider', () => {
   it('[FE-26] renders a single doc with no heroSlides as exactly one slide (unchanged behavior)', () => {
     render(<HeroSlider sections={[makeSection()]} />);
     expect(screen.getByText('Handcrafted with Love')).toBeInTheDocument();
-    // aria-label on the single (only) slide group.
-    expect(screen.getByLabelText('1 of 1')).toBeInTheDocument();
+    // One slide: no slide buttons, and the picture rail hangs three of the shop's designs, each linking to its product.
+    expect(screen.queryByRole('button', { name: /Show slide/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Christmas Tree Photo Collage Frame' })).toHaveAttribute('href', '/product/christmas-tree-photo-collage-frame');
   });
 
   it('[FE-26] expands a doc with a heroSlides array into that many slides, sorted by sortOrder', () => {
@@ -37,8 +38,8 @@ describe('HeroSlider', () => {
       ],
     });
     render(<HeroSlider sections={[section]} />);
-    expect(screen.getByLabelText('1 of 2')).toBeInTheDocument();
-    expect(screen.getByLabelText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show slide 1: First slide' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show slide 2: Second slide' })).toBeInTheDocument();
     // The first-by-sortOrder slide's own title/CTA are what's active initially.
     expect(screen.getByRole('heading', { name: 'First slide' })).toBeInTheDocument();
     expect(screen.getByText('Shop frames')).toBeInTheDocument();

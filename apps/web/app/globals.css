@@ -408,6 +408,25 @@ details > summary::-webkit-details-marker {
 .hero-rise {
   animation: hero-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* Picture rail: each frame drops onto its cords and settles with a small swing when the slide changes. */
+@keyframes rail-hang {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) rotate(-2.2deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(2px) rotate(0.8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rail-frame {
+  transform-origin: 50% -40%;
+  animation: rail-hang 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .hero-progress {
   width: 0;
   animation-name: hero-progress;
@@ -416,6 +435,9 @@ details > summary::-webkit-details-marker {
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-rise {
+    animation: none;
+  }
+  .rail-frame {
     animation: none;
   }
   .hero-progress {

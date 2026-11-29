@@ -11,6 +11,78 @@ const AUTOPLAY_MS = 4500;
 
 const BANNERS = ['/banners/gallery-wall.png', '/banners/reading-corner.png', '/banners/fireside.png'];
 
+/**
+ * The picture rail: three of the shop's own collage designs hang on a bright white wall, a new set with each slide.
+ * Real products (flat design pictures with sample photos), each frame opens its product.
+ */
+const RAIL_SETS: Array<Array<{ slug: string; title: string }>> = [
+  [
+    { slug: 'love-heart-anniversary-photo-collage-frame', title: 'Love Heart Anniversary Photo Collage Frame' },
+    { slug: 'christmas-tree-photo-collage-frame', title: 'Christmas Tree Photo Collage Frame' },
+    { slug: 'spotify-song-plaque-photo-collage-frame', title: 'Spotify Song Plaque Photo Collage Frame' },
+  ],
+  [
+    { slug: 'floral-happy-birthday-photo-collage-frame', title: 'Floral Happy Birthday Photo Collage Frame' },
+    { slug: 'baby-birth-details-photo-collage-frame-pastel', title: 'Baby Birth Details Photo Collage Frame' },
+    { slug: 'baby-12-month-photo-collage-frame-clip-on-rope', title: 'Baby 12 Month Photo Collage Frame Clip On Rope' },
+  ],
+  [
+    { slug: 'baby-12-month-milestone-photo-collage-frame', title: 'Baby 12 Month Milestone Photo Collage Frame' },
+    { slug: 'heart-shape-birthday-calendar-photo-collage-frame', title: 'Heart Shape Birthday Calendar Photo Collage Frame' },
+    { slug: 'birthday-heart-10-photo-collage-frame', title: 'Birthday Heart 10 Photo Collage Frame' },
+  ],
+];
+
+/** Where each of the three frames hangs on the rail (percent of the wall), and how long its cords are. */
+const RAIL_SPOTS = [
+  { left: 4, top: 24, width: 27 },
+  { left: 36.5, top: 13, width: 30 },
+  { left: 72, top: 30, width: 24 },
+];
+
+function PictureRail({ setIndex }: { setIndex: number }) {
+  const set = RAIL_SETS[setIndex % RAIL_SETS.length]!;
+  return (
+    <div className="relative aspect-[4/2.85] sm:aspect-[16/11] w-full">
+      {/* The rail and the cords. */}
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" y1="3" x2="100" y2="3" stroke="rgb(var(--color-ink) / 0.55)" strokeWidth="0.5" vectorEffect="non-scaling-stroke" />
+        {RAIL_SPOTS.map((spot, i) => {
+          const mid = spot.left + spot.width / 2;
+          return (
+            <g key={i} stroke="rgb(var(--color-ink) / 0.35)" strokeWidth="0.6" fill="none" vectorEffect="non-scaling-stroke">
+              <line x1={mid} y1="3" x2={spot.left + spot.width * 0.18} y2={spot.top} vectorEffect="non-scaling-stroke" />
+              <line x1={mid} y1="3" x2={spot.left + spot.width * 0.82} y2={spot.top} vectorEffect="non-scaling-stroke" />
+            </g>
+          );
+        })}
+      </svg>
+      {RAIL_SPOTS.map((spot, i) => (
+        <span key={i} className="absolute h-2 w-2 -translate-x-1/2 rounded-full bg-gold" style={{ left: `${spot.left + spot.width / 2}%`, top: 'calc(3% - 4px)' }} aria-hidden="true" />
+      ))}
+      {set.map((item, i) => {
+        const spot = RAIL_SPOTS[i]!;
+        return (
+          <Link
+            key={`${setIndex}-${item.slug}`}
+            href={`/product/${item.slug}`}
+            aria-label={item.title}
+            className="rail-frame group absolute block"
+            style={{ left: `${spot.left}%`, top: `${spot.top}%`, width: `${spot.width}%`, animationDelay: `${i * 90}ms` }}
+          >
+            <span className="block rounded-[3px] bg-[#1f1a16] p-[5px] shadow-[0_22px_32px_-20px_rgba(43,33,26,0.55),0_2px_6px_rgba(43,33,26,0.12)] transition-transform duration-300 group-hover:-translate-y-1">
+              <span className="block bg-white p-[7%]">
+                <Image src={`/hero/${item.slug}.webp`} alt="" width={480} height={720} sizes="(max-width: 1024px) 30vw, 220px" priority={setIndex === 0} className="block h-auto w-full" />
+              </span>
+            </span>
+          </Link>
+        );
+      })}
+      <p className="absolute bottom-0 right-0 text-[12px] text-ink/50">Tap a frame to open the design</p>
+    </div>
+  );
+}
+
 interface HeroSlide {
   id: string;
   eyebrow: string;
@@ -59,6 +131,12 @@ function sectionToSlides(section: HomepageSection, index: number): HeroSlide[] {
   return [toSlide(section, index)];
 }
 
+/** "MORE THAN FRAMES" or "more than frames" -> "More than frames": labels read calmly in sentence case. */
+function sentenceCase(text: string): string {
+  const t = text.trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /**
  * Full-bleed editorial hero with cross-fade slides.
  * Mobile-first: image fills top, copy below on small screens.
@@ -93,7 +171,8 @@ export function HeroSlider({ sections, hasTrustVideos = false }: HeroSliderProps
   };
 
   return (
-    <section className="mx-auto w-full max-w-shell px-4 md:px-6 pt-6 md:pt-10">
+    <section className="w-full bg-paper">
+    <div className="mx-auto w-full max-w-shell px-4 md:px-6 pt-6 md:pt-10 pb-2">
       <div
         className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center"
         aria-roledescription="carousel"
@@ -109,8 +188,9 @@ export function HeroSlider({ sections, hasTrustVideos = false }: HeroSliderProps
         <div className="lg:col-span-5 order-2 lg:order-1 flex flex-col justify-center">
           {/* Keyed on the slide so the copy re-enters with each change. */}
           <div key={active.id} className="hero-rise">
-            <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-ink/50 mb-4">
-              {active.eyebrow || 'Your life, in frame'}
+            <p className="mb-4 flex items-center gap-2 text-[14px] font-semibold text-gold-deep">
+              <span className="h-px w-6 bg-gold" aria-hidden="true" />
+              {sentenceCase(active.eyebrow || 'Handmade in Tamil Nadu')}
             </p>
 
             <h1 className="font-display text-[2.5rem] sm:text-[3.25rem] lg:text-[3.75rem] font-bold leading-display tracking-tight text-ink text-balance">
@@ -152,39 +232,7 @@ export function HeroSlider({ sections, hasTrustVideos = false }: HeroSliderProps
 
         {/* ── Right: Hero image ── */}
         <div className="lg:col-span-7 order-1 lg:order-2">
-          <div className="relative aspect-[4/3] sm:aspect-[16/11] rounded-card overflow-hidden bg-tint">
-            {slides.map((slide, index) => (
-              <div
-                key={slide.id}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${index + 1} of ${slides.length}`}
-                aria-hidden={index !== activeIndex}
-                className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
-                  index === activeIndex ? 'opacity-100' : 'opacity-0'
-                }`}
-              >
-                {slide.mobileImage && (
-                  <Image
-                    src={slide.mobileImage}
-                    alt=""
-                    fill
-                    priority={index === 0}
-                    sizes="100vw"
-                    className="object-cover md:hidden"
-                  />
-                )}
-                <Image
-                  src={slide.image}
-                  alt={slide.title}
-                  fill
-                  priority={index === 0}
-                  sizes="(max-width: 1280px) 100vw, 750px"
-                  className={`object-cover ${slide.mobileImage ? 'hidden md:block' : ''}`}
-                />
-              </div>
-            ))}
-          </div>
+          <PictureRail setIndex={activeIndex} />
 
           {/* Slide selector: each segment fills while its slide is showing,
               so the timing is visible and any slide is one tap away. */}
@@ -252,6 +300,7 @@ export function HeroSlider({ sections, hasTrustVideos = false }: HeroSliderProps
           </div>
         ))}
       </div>
+    </div>
     </section>
   );
 }
