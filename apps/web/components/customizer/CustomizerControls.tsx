@@ -12,6 +12,8 @@ interface CustomizerControlsProps {
   customizer: TemplateCustomizer;
   onAddPhotos: () => void;
   onRequestPhoto: (slotId: string) => void;
+  /** This product hides the finished design: the message shown by the photos (who shares the design, and when). */
+  previewNotice?: string | null;
   /** Opens the editor (zoom, move, rotate, fit) on this space's photo. */
   onEditPhoto?: (slotId: string) => void;
 }
@@ -341,7 +343,7 @@ function MainPhotoCard({
  * Right column of a template product page (inside the buy box): every photo
  * space at a glance, a bulk "Add photos", photo quality, and the text fields.
  */
-export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, onEditPhoto }: CustomizerControlsProps) {
+export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, onEditPhoto, previewNotice = null }: CustomizerControlsProps) {
   const { template, state, activeSlotId, completeness, activity } = customizer;
   const total = template.photoSlots.length;
   const filled = template.photoSlots.filter((s) => state.slots[s.id]).length;
@@ -369,6 +371,11 @@ export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, on
 
   return (
     <section aria-labelledby="your-photos" className="my-4 space-y-4 rounded-2xl border border-line bg-paper p-4">
+      {previewNotice && (
+        <p role="note" className="rounded-xl border border-[#1f9d55]/40 bg-[#1f9d55]/5 px-3 py-2.5 text-[13px] leading-relaxed text-ink">
+          {previewNotice}
+        </p>
+      )}
       {addOn ? (
         <AddOnHeader
           customizer={customizer}
@@ -394,7 +401,7 @@ export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, on
         ) : total > 1 && !byWhatsApp && (
           <p className="text-xs leading-relaxed text-ink/60">
             {empty > 0
-              ? `Pick up to ${empty} photo${empty === 1 ? '' : 's'} at once: they fill the empty spaces in order. Tap any space to swap or adjust it.`
+              ? `${template.photoSlots.every((s) => s.required) ? `Upload exactly ${total} photos` : `Upload up to ${total} photos (${template.photoSlots.filter((s) => s.required).length} required)`}${filled > 0 ? `, ${empty} space${empty === 1 ? '' : 's'} left` : ''}. Pick them all at once: they fill the spaces in order. Tap any space to swap or adjust it.`
               : 'Every space has a photo. Tap one to swap or adjust it.'}
           </p>
         )}

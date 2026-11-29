@@ -277,7 +277,7 @@ export function useTemplateCustomizer(options: CustomizerOptions) {
 
   /**
    * Adds photos: the chosen space first, then every empty space in order. Files that are not photos and the same
-   * photo picked twice are skipped (and said so); photos beyond the free spaces are kept as extras.
+   * photo picked twice are skipped (and said so); photos beyond the free spaces are refused and named (a strict limit).
    */
   const addPhotos = useCallback(
     (files: File[], preferredSlotId?: string | null) => {
@@ -299,10 +299,15 @@ export function useTemplateCustomizer(options: CustomizerOptions) {
       const { targets, overflow } = planPhotoTargets(template, stateRef.current, images.length, preferredSlotId);
       const parts: string[] = [];
       if (overflow > 0) {
+        // Strict limit: photos beyond the free spaces are refused (and named), never uploaded or kept aside.
+        const refused = images.slice(targets.length);
+        const spaces = template.photoSlots.filter((s) => !(template.minPhotos !== undefined && (s.required || s.removeBackground))).length;
+        const names = refused.slice(0, 3).map((f) => `"${f.name}"`).join(', ') + (refused.length > 3 ? ` and ${refused.length - 3} more` : '');
         parts.push(
-          `${overflow} photo${overflow === 1 ? '' : 's'} didn't fit: this design has ${template.photoSlots.length} photo space${template.photoSlots.length === 1 ? '' : 's'}. ${overflow === 1 ? 'It is' : 'They are'} kept below: tap one to swap it into the selected space.`
+          targets.length === 0
+            ? `Not added: every space already has a photo (this design takes ${spaces} photo${spaces === 1 ? '' : 's'}). To use a different photo, tap a space and change it.`
+            : `This design takes ${spaces} photo${spaces === 1 ? '' : 's'}, so only the first ${targets.length} of the ${images.length} you picked ${targets.length === 1 ? 'was' : 'were'} added. Not added: ${names}.`
         );
-        setExtras((prev) => [...prev, ...images.slice(targets.length)].slice(0, 60));
       }
       if (duplicates > 0) parts.push(`${duplicates} photo${duplicates === 1 ? ' was' : 's were'} already added, so ${duplicates === 1 ? 'it was' : 'they were'} skipped.`);
       if (notPhotos.length > 0) parts.push(`Skipped ${notPhotos.length === 1 ? `"${notPhotos[0].name}"` : `${notPhotos.length} files`}: only photos (JPG, PNG, HEIC, WebP) can be used.`);
