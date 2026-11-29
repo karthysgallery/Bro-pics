@@ -135,6 +135,32 @@ describe('computeOrderPricing', () => {
     expect(result.taxLines).toEqual([{ gstin: '33ABCDE1234F1Z5', rate: 18, amount: 30508 }]);
   });
 
+  describe('free-shipping products', () => {
+    it('ships free to any state when every frame in the order is a free-shipping product', async () => {
+      mockProduct.mockImplementation((name: string) => (name === 'products' ? { exists: true, data: () => ({ freeShipping: true }) } : { exists: false }));
+      const r = await run({ address: KL });
+      expect(r.shipping).toBe(0);
+      expect(r.shippingBasis).toBe('product_free');
+      expect(r.total).toBe(r.subtotal - r.discount);
+      mockProduct.mockReset();
+    });
+    it('charges normally when a frame without free shipping is in the order, or the product is not marked', async () => {
+      mockFindVariantById.mockImplementation(async (...args: unknown[]) => { const id = args.find((a) => a === 'v1' || a === 'v2') as string; return variant({ id, productId: id === 'v2' ? 'p2' : 'p1' }); });
+      mockProduct.mockImplementation((name: string, id: string) => (name === 'products' ? { exists: true, data: () => ({ freeShipping: id === 'p1' }) } : { exists: false }));
+      const mixed = await run({ address: KL, cartItems: [cart[0], { variantId: 'v2', personalizationId: 'pz2', title: 'Other', qty: 1 }] });
+      expect(mixed.shipping).toBe(8000);
+      mockProduct.mockImplementation(() => ({ exists: true, data: () => ({}) }));
+      expect((await run({ address: KL })).shipping).toBe(8000);
+      mockProduct.mockReset();
+    });
+    it('never hides a shipping charge that could not be worked out', async () => {
+      mockProduct.mockImplementation((name: string) => (name === 'products' ? { exists: true, data: () => ({ freeShipping: true }) } : { exists: false }));
+      const r = await run({ address: { state: 'Maharashtra', pincode: '400001' } });
+      expect(r.shippingFailure).toBeTruthy();
+      mockProduct.mockReset();
+    });
+  });
+
   describe('glitter finish', () => {
     const glitterCart = [{ variantId: 'v1', personalizationId: 'pz1', title: 'Frame', qty: 1, finish: 'glitter' }];
     it('charges the product\'s own glitter extra on top of the size price, read from the product — not from the cart', async () => {

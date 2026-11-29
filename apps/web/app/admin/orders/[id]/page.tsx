@@ -556,6 +556,7 @@ export default function AdminOrderDetailPage({ params }: OrderDetailPageProps) {
                     other_states_default: 'Fallback charge for states without their own',
                     express_charge: 'Express delivery charge',
                     coupon_waived: 'Waived by a free-shipping coupon',
+                    product_free: 'Free shipping product (all of India)',
                   }[order.shippingDetail.basis]}{' '}
                   ({order.shippingDetail.state} {order.shippingDetail.pincode})
                 </p>

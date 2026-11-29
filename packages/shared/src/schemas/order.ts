@@ -86,7 +86,7 @@ export const OrderSchema = z
       .object({
         state: z.string(),
         pincode: z.string(),
-        basis: z.enum(['home_state_free', 'state_charge', 'other_states_default', 'express_charge', 'coupon_waived']),
+        basis: z.enum(['home_state_free', 'state_charge', 'other_states_default', 'express_charge', 'coupon_waived', 'product_free']),
         // Whether the shop's PIN directory confirmed the PIN belongs to this state. Absent on older orders.
         pinVerified: z.boolean().optional(),
         // The PIN's prefix is shared with a neighbouring territory (Tamil Nadu / Puducherry) and was not confirmed.

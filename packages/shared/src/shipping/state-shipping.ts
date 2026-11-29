@@ -137,7 +137,7 @@ export function plausibleStatesForPincode(pincode: string): IndianState[] | null
 export const isAmbiguousHomePincode = (pincode: string, homeState: IndianState): boolean =>
   homeState === 'Tamil Nadu' && TN_PUDUCHERRY_SHARED_PREFIXES.includes(pincode.slice(0, 3));
 
-export type ShippingBasis = 'home_state_free' | 'state_charge' | 'other_states_default' | 'express_charge' | 'coupon_waived';
+export type ShippingBasis = 'home_state_free' | 'state_charge' | 'other_states_default' | 'express_charge' | 'coupon_waived' | 'product_free';
 
 export type ShippingFailure =
   | 'address_required'

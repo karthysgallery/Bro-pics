@@ -89,6 +89,8 @@ interface State {
   samplePhotos: string[];
   /** Hide the finished design from the customer (the team shares it on WhatsApp after the order), and the notice shown. */
   customerPreview: { hidden: boolean; notice?: string };
+  /** Standard delivery free to every state for this product. */
+  freeShipping: boolean;
 }
 
 const EMPTY: State = {
@@ -125,6 +127,7 @@ const EMPTY: State = {
   glitter: { enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA },
   samplePhotos: [],
   customerPreview: { hidden: false },
+  freeShipping: false,
 };
 
 const TYPES: Array<{ type: ProductType; title: string; text: string; example: string; art: ReactNode }> = [
@@ -610,6 +613,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         gallery: gallery.filter((g) => g.mediaId).map((g) => ({ mediaId: g.mediaId!, alt: g.alt, auto: Boolean(g.auto), ...(g.role && { role: g.role }) })),
         autoPhotoKey,
         glitter: s.glitter,
+        freeShipping: s.freeShipping,
         customerPreview: s.customerPreview.hidden ? { hidden: true, ...(s.customerPreview.notice?.trim() && { notice: s.customerPreview.notice.trim() }) } : { hidden: false },
         samplePhotos: s.productType === 'ready_made' ? [] : s.samplePhotos,
         artworkMediaId: s.productType === 'ready_made' ? (s.artwork?.mediaId ?? null) : null,
@@ -1006,6 +1010,15 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                   <span className="text-2xs text-ink/50">Added to the selling price of every size when the customer picks glitter. GST is included, as in your other prices.</span>
                 </div>
               )}
+            </div>
+            <div className="mt-4 rounded-2xl border border-line p-4">
+              <label className="flex items-start gap-3">
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-[#1a1a1a]" checked={s.freeShipping} onChange={(e) => set({ freeShipping: e.target.checked })} />
+                <span>
+                  <strong className="block text-sm text-ink">🚚 Free shipping to all of India</strong>
+                  <span className="text-xs text-ink/60">Standard delivery is free to every state for this product. When a cart also has products without free shipping, the normal charge applies.</span>
+                </span>
+              </label>
             </div>
             {s.productType !== 'ready_made' && (
               <div className="mt-4 rounded-2xl border border-line p-4">

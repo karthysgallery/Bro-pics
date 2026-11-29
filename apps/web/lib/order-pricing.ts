@@ -153,6 +153,16 @@ export async function computeOrderPricing(
   let shippingBasis: ShippingBasis | null = shippingResult.ok ? shippingResult.basis : null;
   const shippingState = shippingResult.ok ? shippingResult.state : (shippingResult.state ?? null);
   const shippingPin = shippingResult.ok ? { verified: shippingResult.pinVerified, ambiguous: shippingResult.pinAmbiguous } : null;
+  // Free-shipping products: when EVERY frame in the order is one, standard delivery to any state is free. Read from
+  // the products on the server, never from the cart. A charge that could not be worked out is never hidden.
+  if (shippingResult.ok && shipping > 0 && deliveryMethod !== 'express' && priced.length > 0) {
+    const ids = [...new Set(priced.map((line) => line.productId))];
+    const snaps = await Promise.all(ids.map((id) => db.collection('products').doc(id).get()));
+    if (snaps.every((snap) => snap.exists && (snap.data() as { freeShipping?: unknown }).freeShipping === true)) {
+      shipping = 0;
+      shippingBasis = 'product_free';
+    }
+  }
   const gstSettings = await getGstSettings();
 
   let discount = 0;

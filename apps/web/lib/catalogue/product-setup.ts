@@ -102,6 +102,8 @@ export const ProductSetupBodySchema = z
       .strict()
       .default({ enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA }),
     /** Hide the finished design from the customer (the team shares it on WhatsApp after the order), and the notice shown. */
+    /** Standard delivery free to every state for this product. */
+    freeShipping: z.boolean().default(false),
     customerPreview: z
       .object({ hidden: z.boolean(), notice: z.string().trim().max(300).optional() })
       .strict()
@@ -347,6 +349,7 @@ export async function saveProductSetup(db: Firestore, store: ArtworkStore, produ
     artwork,
     autoPhotoKey: body.autoPhotoKey,
     glitter: body.glitter,
+    freeShipping: body.freeShipping,
     customerPreview: body.customerPreview.hidden ? { hidden: true, ...(body.customerPreview.notice && { notice: body.customerPreview.notice }) } : { hidden: false },
     // Examples for the customer's empty photo spaces: only photo and collage frames use them.
     samplePhotos: body.productType === 'ready_made' ? [] : body.samplePhotos,
@@ -476,6 +479,7 @@ export async function loadProductSetup(db: Firestore, productId: string) {
       glitter: p.glitter ?? { enabled: false, extraPrice: DEFAULT_GLITTER_EXTRA },
       samplePhotos: p.samplePhotos ?? [],
       customerPreview: p.customerPreview ?? { hidden: false },
+      freeShipping: p.freeShipping === true,
       collageTemplateId: productType === 'collage' ? (p.personalizationTemplateId ?? null) : null,
       primaryImageUrl: p.primaryImageUrl ?? '',
     },

@@ -134,7 +134,9 @@ export function BuyBox({
   const { addItem, updateItem } = useCart();
   // Inside a combo this box saves one frame into the combo instead of adding a product to the cart.
   const comboFrame = useComboFrame();
-  const shippingPromise = freeShippingPromise(useShippingSettings());
+  const shippingSettingsForPromise = useShippingSettings();
+  // A free-shipping product ships free to every state (checked again at checkout on the server).
+  const shippingPromise = product.freeShipping ? 'Free shipping across India' : freeShippingPromise(shippingSettingsForPromise);
 
   // Options are scoped to the current orientation + the other dimension's
   // current selection, so the user can never click into a combination that

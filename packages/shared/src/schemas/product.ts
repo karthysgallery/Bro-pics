@@ -138,6 +138,8 @@ export const ProductSchema = z.object({
    * `notice` is the message shown by the photo upload and the order buttons.
    */
   customerPreview: z.object({ hidden: z.boolean(), notice: z.string().max(300).optional() }).optional(),
+  /** Standard delivery is free to every state for this product (an order where every frame has this ships free). */
+  freeShipping: z.boolean().optional(),
 });
 
 export type Product = z.infer<typeof ProductSchema>;

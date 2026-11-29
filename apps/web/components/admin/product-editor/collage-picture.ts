@@ -18,6 +18,10 @@ export async function renderCollagePicture(template: PersonalizationTemplate, sa
   const loaded = await Promise.all(urls.map(async (url) => ({ url, img: await loadImage(url) })));
   let state = createEmptyState(template.id, template.version);
   template.photoSlots.forEach((slot, i) => {
+    // An optional add-on space (e.g. "Your last movie ticket" on a ready-made poster) stays empty in the shop photos:
+    // a stranger's sample there would look like part of the design. Collages that take "at least N" photos keep
+    // their examples in every cell.
+    if (!slot.required && template.minPhotos === undefined) return;
     const pick = loaded[i % loaded.length]!;
     state = setSlotPhoto(state, slot.id, { assetId: `sample-${i}`, url: pick.url, width: pick.img.naturalWidth, height: pick.img.naturalHeight });
   });
