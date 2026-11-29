@@ -281,8 +281,18 @@ function TemplateEditorSession({
     if (editingLine?.finish === 'glitter') setChosenFinish('glitter');
   }, [editingLine?.finish]);
 
+  // The latest customizer (its exportDesign sees images that finished loading after this render).
+  const customizerRef = useRef(customizer);
+  customizerRef.current = customizer;
+
   const uploadCartPreview = async (personalizationId: string): Promise<string | undefined> => {
-    const dataUrl = customizer.exportDesign(900, true);
+    // The design picture needs every photo and artwork loaded in this browser; right after the last upload some may
+    // still be loading (exportDesign gives null), so wait a little for them rather than saving no picture at all.
+    let dataUrl = customizer.exportDesign(900, true);
+    for (let waited = 0; !dataUrl && waited < 20000; waited += 500) {
+      await new Promise((r) => setTimeout(r, 500));
+      dataUrl = customizerRef.current.exportDesign(900, true);
+    }
     if (!dataUrl) return undefined;
     try {
       const res = await fetch('/api/uploads/preview', {
