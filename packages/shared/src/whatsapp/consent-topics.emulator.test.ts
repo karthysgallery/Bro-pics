@@ -60,4 +60,14 @@ describe.skipIf(!enabled)('WhatsApp consent topics (Firestore emulator, syntheti
     expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(true);
     expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(false); // still off from the opt-out
   });
+
+  it('a general yes (checkout box or START) keeps a topic the customer switched off in their account', async () => {
+    const p = phone(5);
+    await recordCustomerOptIn(db, { phone: p, source: 'checkout', evidence: 'ticked', nowIso: now });
+    await recordTopicChoice(db, { phone: p, topic: 'offers', optIn: false, source: 'account', evidence: 'test', nowIso: now });
+    await recordCustomerOptIn(db, { phone: p, source: 'checkout', evidence: 'ticked again', nowIso: now });
+    const c = await customer(p);
+    expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(false);
+    expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(true);
+  });
 });

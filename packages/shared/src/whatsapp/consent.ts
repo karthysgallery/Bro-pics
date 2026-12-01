@@ -107,7 +107,10 @@ export async function recordCustomerOptIn(
   const ref = db.collection('customers').doc(id);
   const snap = await ref.get();
   const marketing = { status: 'opted_in' as const, at: input.nowIso, source: input.source, evidence: input.evidence };
-  const covered = input.topics ?? MARKETING_TOPICS;
+  // A general yes (checkout box, START) never overrides a topic the customer switched off themselves in their account;
+  // topics switched off by a full opt-out (STOP, unticking) come back on. Named topics (recordTopicChoice) are set.
+  const existingTopics = (snap.data() as Pick<Customer, 'consent'> | undefined)?.consent?.topics ?? {};
+  const covered = input.topics ?? MARKETING_TOPICS.filter((t) => !(existingTopics[t]?.status === 'opted_out' && existingTopics[t]?.source === 'account'));
   const topicFields = Object.fromEntries(covered.map((t) => [`consent.topics.${t}`, { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence }]));
   const batch = db.batch();
   if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, ...topicFields, updatedAt: input.nowIso });
