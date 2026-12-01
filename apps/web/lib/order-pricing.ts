@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
+import { logger, calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
@@ -244,14 +244,16 @@ export async function computeOrderPricing(
   // offer needs them. Segment thresholds are the admin's.
   let factsPromise: Promise<CustomerOfferFacts | null> | null = null;
   const customerFacts = () => (factsPromise ??= loadCustomerOfferFacts(db, userId));
-  let segmentSettingsPromise: Promise<OfferSegmentSettings> | null = null;
+  // null = the admin's thresholds could not be read: group-limited offers are then refused (never given on a guess).
+  let segmentSettingsPromise: Promise<OfferSegmentSettings | null> | null = null;
   const segmentSettings = () =>
     (segmentSettingsPromise ??= (async () => {
       try {
         const snap = await db.collection('offerConfig').doc('segments').get();
         return parseOfferSegmentSettings(snap?.exists ? snap.data() : null);
-      } catch {
-        return parseOfferSegmentSettings(null); // defaults: ₹3,000 for high value, 90 days for inactive
+      } catch (error) {
+        logger.warn('Offer group settings could not be read; group-limited offers are refused', { error: String(error) });
+        return null;
       }
     })());
 
@@ -263,7 +265,9 @@ export async function computeOrderPricing(
   /** Everything one coupon would do to this order, or why it cannot be used. */
   const tryCoupon = async (found: Coupon): Promise<{ ok: true; discount: number; freeShipping: boolean } | { ok: false; reason: string }> => {
     if (couponNeedsCustomerFacts(found)) {
-      const eligible = checkCustomerEligibility(found, await customerFacts(), await segmentSettings(), now);
+      const groupSettings = (found.segments?.length ?? 0) > 0 ? await segmentSettings() : parseOfferSegmentSettings(null);
+      if (!groupSettings) return { ok: false, reason: 'not_for_you' };
+      const eligible = checkCustomerEligibility(found, await customerFacts(), groupSettings, now);
       if (!eligible.ok) return { ok: false, reason: eligible.reason };
     }
     const eligibleSubtotal = await computeEligibleSubtotal(db, couponLines, found);

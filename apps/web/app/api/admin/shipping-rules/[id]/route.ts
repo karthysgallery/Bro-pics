@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { validateShippingRuleInput } from '@bro-pics/shared';
 import { getAdminApp } from '../../../../../lib/firebase-admin';
-import { requirePermission } from '../../../../../lib/require-permission';
+import { requireRulesEditor } from '../../../../../lib/require-rules-editor';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
 import { adminApiError } from '../../../../../lib/admin-api-error';
 import { writeAuditLog } from '../../../../../lib/audit-log';
@@ -14,8 +14,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 async function guard(request: Request): Promise<{ uid: string } | NextResponse> {
   const rateLimit = checkRateLimit(request, 'staff');
   if (!rateLimit.allowed) return NextResponse.json({ error: 'Too many requests, please try again shortly' }, { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) } });
-  const permission = await requirePermission(request, 'settings:write');
-  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Settings write access required');
+  const permission = await requireRulesEditor(request);
+  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Only an owner or administrator can change delivery rules');
   return { uid: permission.uid };
 }
 

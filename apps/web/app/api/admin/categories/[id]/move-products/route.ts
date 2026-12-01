@@ -5,6 +5,7 @@ import { requirePermission } from '../../../../../../lib/require-permission';
 import { checkRateLimit } from '../../../../../../lib/rate-limit';
 import { adminApiError } from '../../../../../../lib/admin-api-error';
 import { writeAuditLog } from '../../../../../../lib/audit-log';
+import { logger } from '@bro-pics/shared';
 import { revalidateCategoryPage, revalidateHomepage } from '../../../../../../lib/revalidate-catalogue';
 
 /**
@@ -34,7 +35,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     for (const doc of products.docs.slice(i, i + 400)) batch.update(doc.ref, { categoryId: to, updatedAt: now });
     await batch.commit();
   }
-  await writeAuditLog(db, { actorUid: permission.uid, action: 'category.move_products', resource: 'category', resourceId: id, details: { toCategoryId: to, productIds: products.docs.map((d) => d.id) } });
+  // Bounded details (count + first 200 ids); a failed audit write is logged, never reported as a failed move.
+  await writeAuditLog(db, {
+    actorUid: permission.uid,
+    action: 'category.move_products',
+    resource: 'category',
+    resourceId: id,
+    details: { toCategoryId: to, count: products.size, productIds: products.docs.slice(0, 200).map((d) => d.id) },
+  }).catch((error) => logger.error('Failed to write audit log', { categoryId: id, error: String(error) }));
   revalidateHomepage();
   for (const snap of [fromSnap, toSnap]) {
     const slug = (snap.data() as { slug?: string }).slug;
