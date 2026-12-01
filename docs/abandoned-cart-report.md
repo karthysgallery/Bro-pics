@@ -17,7 +17,7 @@ Branch `feat/pdp-conversion`, commits `9e32e37` and `b4f6017`. **Not pushed and 
 | 9 | Purchase detection | Done. A paid order closes the record at once. It counts as "recovered" only if the cart was really abandoned; a quick purchase is just a sale and is not counted. |
 | 10 | Meta | Done: Purchase dedup verified (browser and server both use `purchase_{orderId}`); `InitiateCheckout` added (it was missing); AddToCart now has an event id; the Pixel never sees `/continue`. **Not done:** server-side (CAPI) InitiateCheckout and AddToCart. CAPI still covers Purchase only. |
 | 11 | Security | Done:<br>• Tokens are hashed and expire.<br>• A link works only for its owner.<br>• Rate limits are on every new route.<br>• Staff permissions: viewing needs customers:read; send, stop and settings need marketing:whatsapp.<br>• No secrets in code: the functions read Razorpay and WhatsApp keys from Secret Manager.<br>• Error text is cleaned of tokens before it is logged. |
-| 12 | Tests | Done. 21 rule tests and 12 emulator flow tests, plus browser QA. Full suites pass: web 2318, shared 841, functions 91. |
+| 12 | Tests | Done. 21 rule tests and 13 emulator flow tests (including one for two sweeps running at once), plus browser QA. Full suites pass: web 2318, shared 841, functions 91. |
 | 13 | Report | This file. |
 
 ## Safety switches (all OFF until the owner says "enable recovery live")
@@ -49,7 +49,7 @@ Pending-payment customers are never messaged automatically: money may still be o
 | 14 | Wrong account gets a clear refusal | browser | Pass |
 | 15 | A quick purchase is not counted as a recovery | emulator test | Pass |
 | 16 | Emptying and refilling doesn't restart reminders; Stop blocks new ones | emulator test | Pass |
-| 17 | A temporary WhatsApp error is retried; a permanent error is not | emulator test | Pass |
+| 17 | A clear WhatsApp rejection (rate limit) is retried; a permanent error or a timeout is not (it may already have been delivered) | emulator test | Pass |
 | 18 | Quiet hours, the missed-reminder rule and the test-number list | rule tests | Pass |
 | 19 | Link page shows no personal data; no tracking; noindex; bad links refused | browser | Pass |
 | 20 | Checkout box records consent with its wording; hidden while its switch is off; Admin settings save | browser + emulator read | Pass |
