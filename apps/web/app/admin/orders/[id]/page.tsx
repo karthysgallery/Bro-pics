@@ -557,8 +557,10 @@ export default function AdminOrderDetailPage({ params }: OrderDetailPageProps) {
                     express_charge: 'Express delivery charge',
                     coupon_waived: 'Waived by a free-shipping coupon',
                     product_free: 'Free shipping product (all of India)',
+                    shipping_rule: order.shippingDetail.mode === 'sum' ? 'Delivery rules (charges added up)' : order.shippingDetail.mode === 'order_rule' ? 'Whole-order delivery rule' : 'Delivery rules (highest charge)',
                   }[order.shippingDetail.basis]}{' '}
                   ({order.shippingDetail.state} {order.shippingDetail.pincode})
+                  {order.shippingDetail.rules && order.shippingDetail.rules.length > 0 && <>: {order.shippingDetail.rules.map((r) => `${r.name} ${r.amount ? formatPaise(r.amount) : 'free'}`).join(', ')}</>}
                 </p>
               )}
               {order.shippingDetail?.pinAmbiguous && (

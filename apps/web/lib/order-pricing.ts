@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { calculateCouponDiscount, glitterOffer, resolveShipping, splitGstFromInclusiveTotal, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress } from '@bro-pics/shared';
+import { calculateCouponDiscount, glitterOffer, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
@@ -51,6 +51,9 @@ export interface OrderPricing {
   shippingState: string | null;
   /** PIN directory check for the delivery PIN; see ShippingResult. Null when shipping could not be priced. */
   shippingPin: { verified: boolean; ambiguous: boolean } | null;
+  /** The admin delivery rules that decided `shipping` (empty when the state-wise charge did). */
+  shippingRules: AppliedShippingRule[];
+  shippingMode: 'highest' | 'sum' | 'order_rule' | null;
 }
 
 /**
@@ -129,6 +132,8 @@ export async function computeOrderPricing(
       shippingBasis: null,
       shippingState: null,
       shippingPin: null,
+      shippingRules: [],
+      shippingMode: null,
     };
   }
 
@@ -149,16 +154,68 @@ export async function computeOrderPricing(
   }
   const shippingResult = resolveShipping({ address, deliveryMethod, settings: shippingSettings, directoryState });
   let shipping = shippingResult.ok ? shippingResult.amount : 0;
-  const shippingFailure: ShippingFailure | null = shippingResult.ok ? null : shippingResult.reason;
+  let shippingFailure: ShippingFailure | null = shippingResult.ok ? null : shippingResult.reason;
   let shippingBasis: ShippingBasis | null = shippingResult.ok ? shippingResult.basis : null;
   const shippingState = shippingResult.ok ? shippingResult.state : (shippingResult.state ?? null);
   const shippingPin = shippingResult.ok ? { verified: shippingResult.pinVerified, ambiguous: shippingResult.pinAmbiguous } : null;
-  // Free-shipping products: when EVERY frame in the order is one, standard delivery to any state is free. Read from
-  // the products on the server, never from the cart. A charge that could not be worked out is never hidden.
-  if (shippingResult.ok && shipping > 0 && deliveryMethod !== 'express' && priced.length > 0) {
+  let shippingRules: AppliedShippingRule[] = [];
+  let shippingMode: OrderPricing['shippingMode'] = null;
+
+  // Standard delivery to a valid address (or a state with no charge set, which rules may still cover).
+  const canUseRules = deliveryMethod !== 'express' && priced.length > 0 && (shippingResult.ok || (shippingResult.reason === 'shipping_not_configured' && shippingResult.state));
+  if (canUseRules) {
     const ids = [...new Set(priced.map((line) => line.productId))];
     const snaps = await Promise.all(ids.map((id) => db.collection('products').doc(id).get()));
-    if (snaps.every((snap) => snap.exists && (snap.data() as { freeShipping?: unknown }).freeShipping === true)) {
+    const products = new Map(
+      snaps.map((snap, i) => {
+        const data = (snap.exists ? snap.data() : {}) as { freeShipping?: unknown; categoryId?: unknown };
+        return [ids[i], { exists: snap.exists, freeShipping: data.freeShipping === true, categoryId: typeof data.categoryId === 'string' ? data.categoryId : null }] as const;
+      })
+    );
+    const ruleSet = await loadShippingRules(db);
+    let decidedByRules = false;
+    if (ruleSet) {
+      const parents = await categoryParents(db, [...products.values()].map((p) => p.categoryId).filter((c): c is string => !!c));
+      const units: ShippingUnit[] = [];
+      const seenCombos = new Set<string>();
+      priced.forEach((line, i) => {
+        if (line.combo) {
+          if (seenCombos.has(line.combo.instanceId)) return;
+          seenCombos.add(line.combo.instanceId);
+          const combo = combos.find((c) => c.instanceId === line.combo?.instanceId);
+          units.push({ key: `combo:${line.combo.instanceId}`, productId: null, categoryIds: [], comboId: combo?.comboId ?? null, freeShipping: false });
+          return;
+        }
+        const product = products.get(line.productId);
+        const categoryIds = product?.categoryId ? [product.categoryId, ...(parents.get(product.categoryId) ?? [])] : [];
+        units.push({ key: `line:${i}`, productId: line.productId, categoryIds, comboId: null, freeShipping: product?.freeShipping === true });
+      });
+      const result = resolveShippingRules({
+        units,
+        pincode: pin,
+        state: shippingResult.ok ? shippingResult.state : (shippingResult.state as NonNullable<typeof shippingResult.state>),
+        subtotal,
+        rules: ruleSet.rules,
+        config: ruleSet.config,
+        fallback: shippingResult.ok ? shippingResult.amount : null,
+      });
+      if (result.kind === 'blocked') {
+        shipping = 0;
+        shippingFailure = 'not_serviceable';
+        shippingBasis = null;
+        decidedByRules = true;
+      } else if (result.kind === 'priced') {
+        shipping = result.amount;
+        shippingFailure = null;
+        shippingBasis = 'shipping_rule';
+        shippingRules = result.applied;
+        shippingMode = result.mode;
+        decidedByRules = true;
+      }
+    }
+    // Free-shipping products: when EVERY frame in the order is one, standard delivery to any state is free. Read from
+    // the products on the server, never from the cart. A charge that could not be worked out is never hidden.
+    if (!decidedByRules && shippingResult.ok && shipping > 0 && [...products.values()].every((p) => p.exists && p.freeShipping)) {
       shipping = 0;
       shippingBasis = 'product_free';
     }
@@ -195,7 +252,7 @@ export async function computeOrderPricing(
           discount = result.discountPaise;
           const freeShipping = found.type === 'free_ship';
           // A free-shipping coupon only waives a charge that was actually worked out; it never hides a missing one.
-          if (freeShipping && shippingResult.ok && shipping > 0) {
+          if (freeShipping && shippingFailure === null && shipping > 0) {
             shipping = 0;
             shippingBasis = 'coupon_waived';
           }
@@ -218,5 +275,32 @@ export async function computeOrderPricing(
       ]
     : [];
 
-  return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin };
+  return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin, shippingRules, shippingMode };
+}
+
+/** The admin's delivery rules, or null while they are switched off (then only the state-wise charges apply). */
+async function loadShippingRules(db: Firestore): Promise<{ config: ReturnType<typeof parseShippingRuleConfig>; rules: ShippingRule[] } | null> {
+  const configSnap = await db.collection('shippingRuleConfig').doc('settings').get();
+  const config = parseShippingRuleConfig(configSnap?.exists ? configSnap.data() : null);
+  if (!config.enabled) return null;
+  const snap = await db.collection('shippingRules').get();
+  const rules = snap.docs.map((d) => parseShippingRule(d.id, d.data())).filter((r): r is ShippingRule => r !== null);
+  return rules.length > 0 ? { config, rules } : null;
+}
+
+/** Each category's parent chain, so a rule on "Collage Frames" also covers its subcategories. */
+async function categoryParents(db: Firestore, categoryIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const start of new Set(categoryIds)) {
+    const chain: string[] = [];
+    let current: string | null = start;
+    for (let depth = 0; current && depth < 5; depth++) {
+      const snap = await db.collection('categories').doc(current).get();
+      const parentId: unknown = snap.exists ? (snap.data() as { parentId?: unknown }).parentId : null;
+      current = typeof parentId === 'string' && parentId && !chain.includes(parentId) && parentId !== start ? parentId : null;
+      if (current) chain.push(current);
+    }
+    out.set(start, chain);
+  }
+  return out;
 }

@@ -469,7 +469,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     subtotal,
     discount,
     shipping: effectiveShipping,
-    ...(pricing.shippingBasis && pricing.shippingState && { shippingDetail: { state: pricing.shippingState, pincode: address.pincode, basis: pricing.shippingBasis, ...(pricing.shippingPin && { pinVerified: pricing.shippingPin.verified, pinAmbiguous: pricing.shippingPin.ambiguous }) } }),
+    ...(pricing.shippingBasis && pricing.shippingState && { shippingDetail: { state: pricing.shippingState, pincode: address.pincode, basis: pricing.shippingBasis, ...(pricing.shippingPin && { pinVerified: pricing.shippingPin.verified, pinAmbiguous: pricing.shippingPin.ambiguous }), ...(pricing.shippingRules.length > 0 && { rules: pricing.shippingRules }), ...(pricing.shippingMode && { mode: pricing.shippingMode }) } }),
     total,
     addressJson: address,
     productIds: [...new Set(priced.map((line) => line.productId))],

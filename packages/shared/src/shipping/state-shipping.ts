@@ -137,7 +137,7 @@ export function plausibleStatesForPincode(pincode: string): IndianState[] | null
 export const isAmbiguousHomePincode = (pincode: string, homeState: IndianState): boolean =>
   homeState === 'Tamil Nadu' && TN_PUDUCHERRY_SHARED_PREFIXES.includes(pincode.slice(0, 3));
 
-export type ShippingBasis = 'home_state_free' | 'state_charge' | 'other_states_default' | 'express_charge' | 'coupon_waived' | 'product_free';
+export type ShippingBasis = 'home_state_free' | 'state_charge' | 'other_states_default' | 'express_charge' | 'coupon_waived' | 'product_free' | 'shipping_rule';
 
 export type ShippingFailure =
   | 'address_required'
@@ -145,7 +145,8 @@ export type ShippingFailure =
   | 'invalid_state'
   | 'state_pincode_mismatch'
   | 'shipping_not_configured'
-  | 'express_unavailable';
+  | 'express_unavailable'
+  | 'not_serviceable';
 
 export interface StateShippingSettings {
   /** The state with free shipping. Tamil Nadu unless the owner moves the business. */
@@ -253,6 +254,8 @@ export function shippingFailureMessage(reason: ShippingFailure, state?: string):
       return `We cannot calculate delivery to ${state ?? 'this state'} yet. Please message us on WhatsApp and we will confirm the shipping charge before you order.`;
     case 'express_unavailable':
       return 'Express delivery is not available right now. Please choose standard delivery.';
+    case 'not_serviceable':
+      return 'Sorry, we cannot deliver this order to this PIN code yet. Please message us on WhatsApp and we will help.';
   }
 }
 

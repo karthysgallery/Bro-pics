@@ -14,7 +14,11 @@ const mockPaidUses = vi.fn();
 const ordersQuery: { where: ReturnType<typeof vi.fn>; get: () => unknown } = { where: vi.fn(), get: () => mockPaidUses() };
 ordersQuery.where.mockReturnValue(ordersQuery);
 const mockProduct = vi.fn();
-const db = { collection: (name: string) => (name === 'orders' ? ordersQuery : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) }) } as never;
+const mockRules = vi.fn(() => ({ docs: [] as Array<{ id: string; data: () => unknown }> }));
+const db = {
+  collection: (name: string) =>
+    name === 'orders' ? ordersQuery : name === 'shippingRules' ? { get: () => mockRules() } : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) },
+} as never;
 
 import { computeOrderPricing } from './order-pricing';
 import { DEFAULT_STATE_SHIPPING } from '@bro-pics/shared';
@@ -183,6 +187,65 @@ describe('computeOrderPricing', () => {
         expect(result.unavailable).toEqual([{ variantId: 'v1', reason: 'finish_unavailable' }]);
         expect(result.total).toBe(0);
       }
+    });
+  });
+
+  describe('admin delivery rules', () => {
+    const ruleDoc = (id: string, data: Record<string, unknown>) => ({ id, data: () => ({ name: id, enabled: true, priority: 10, charge: 0, ...data }) });
+    const rulesOn = (docs: ReturnType<typeof ruleDoc>[], mode = 'highest') => {
+      mockProduct.mockImplementation((name: string, id: string) => {
+        if (name === 'shippingRuleConfig') return { exists: true, data: () => ({ enabled: true, mode }) };
+        if (name === 'products') return { exists: true, data: () => ({ categoryId: id === 'p1' ? 'collage' : 'other' }) };
+        return { exists: false };
+      });
+      mockRules.mockReturnValue({ docs });
+    };
+    beforeEach(() => {
+      mockProduct.mockReset();
+      mockRules.mockReturnValue({ docs: [] });
+    });
+
+    it('rules switched off: the state-wise charge, exactly as before', async () => {
+      const r = await run({ address: KL });
+      expect(r.shipping).toBe(8000);
+      expect(r.shippingRules).toEqual([]);
+    });
+
+    it('a product rule for a PIN sets the charge (even inside Tamil Nadu) and is kept for the order snapshot', async () => {
+      rulesOn([ruleDoc('collage-trichy', { productIds: ['p1'], pincodes: ['626125'], charge: 6000 })]);
+      const r = await run();
+      expect(r.shipping).toBe(6000);
+      expect(r.shippingBasis).toBe('shipping_rule');
+      expect(r.shippingRules).toEqual([{ id: 'collage-trichy', name: 'collage-trichy', amount: 6000, unit: 'line:0' }]);
+      expect(r.total).toBe(r.subtotal - r.discount + r.shipping);
+    });
+
+    it('a category rule covers a state that has no charge set', async () => {
+      rulesOn([ruleDoc('collage-all-india', { categoryIds: ['collage'], charge: 9900 })]);
+      const r = await run({ address: { state: 'Maharashtra', pincode: '400001' } });
+      expect(r.shippingFailure).toBeNull();
+      expect(r.shipping).toBe(9900);
+    });
+
+    it('a not-deliverable rule blocks the order before payment', async () => {
+      rulesOn([ruleDoc('no-kerala', { states: ['Kerala'], blocked: true })]);
+      const r = await run({ address: KL });
+      expect(r.shippingFailure).toBe('not_serviceable');
+    });
+
+    it('a free-shipping coupon waives a charge worked out by a rule', async () => {
+      rulesOn([ruleDoc('c', { productIds: ['p1'], charge: 6000 })]);
+      mockFindCouponByCode.mockResolvedValue({ code: 'SHIPFREE', type: 'free_ship', value: 0, startsAt: new Date(0), endsAt: new Date(Date.now() + 864e5), appliesTo: 'all', usedCount: 0 });
+      const r = await run({ couponCode: 'SHIPFREE' });
+      expect(r.shipping).toBe(0);
+      expect(r.shippingBasis).toBe('coupon_waived');
+    });
+
+    it('express delivery ignores rules', async () => {
+      mockShipping.mockResolvedValue({ ...DEFAULT_STATE_SHIPPING, stateCharges: { Kerala: 8000 }, expressEnabled: true, expressCharge: 15000 });
+      rulesOn([ruleDoc('c', { productIds: ['p1'], charge: 6000 })]);
+      const r = await run({ deliveryMethod: 'express' });
+      expect(r.shipping).toBe(15000);
     });
   });
 });

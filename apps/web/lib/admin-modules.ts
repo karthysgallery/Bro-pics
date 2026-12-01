@@ -89,12 +89,13 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: 'delivery',
     title: 'Delivery',
-    description: 'Shipments, courier partners and the PIN codes you deliver to.',
+    description: 'Shipments, courier partners, delivery rules and the PIN codes you deliver to.',
     icon: 'shipments',
     pages: [
       { label: 'Shipments', href: '/admin/delivery/shipments', permission: 'shipping:write', icon: 'shipments' },
       { label: 'Courier partners', href: '/admin/delivery/couriers', permission: 'shipping:write', icon: 'couriers' },
       { label: 'PIN code list', href: '/admin/delivery/serviceability', permission: 'settings:read', icon: 'pincode' },
+      { label: 'Delivery rules', href: '/admin/delivery/rules', permission: 'settings:read', icon: 'pincode' },
     ],
   },
   {

@@ -86,7 +86,11 @@ export const OrderSchema = z
       .object({
         state: z.string(),
         pincode: z.string(),
-        basis: z.enum(['home_state_free', 'state_charge', 'other_states_default', 'express_charge', 'coupon_waived', 'product_free']),
+        basis: z.enum(['home_state_free', 'state_charge', 'other_states_default', 'express_charge', 'coupon_waived', 'product_free', 'shipping_rule']),
+        // The admin delivery rules that decided the charge, as they were at the moment of ordering. Absent when none did.
+        rules: z.array(z.object({ id: z.string(), name: z.string(), amount: z.number().int().nonnegative(), unit: z.string().nullable() })).optional(),
+        // How several charges were combined: highest only, added up, or one whole-order rule.
+        mode: z.enum(['highest', 'sum', 'order_rule']).optional(),
         // Whether the shop's PIN directory confirmed the PIN belongs to this state. Absent on older orders.
         pinVerified: z.boolean().optional(),
         // The PIN's prefix is shared with a neighbouring territory (Tamil Nadu / Puducherry) and was not confirmed.

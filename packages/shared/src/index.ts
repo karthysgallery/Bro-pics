@@ -55,6 +55,7 @@ export * from './editor-geometry';
 export * from './shipping/shipping-provider';
 export * from './shipping/pincode-zones';
 export * from './shipping/state-shipping';
+export * from './shipping/shipping-rules';
 export * from './business/business-profile';
 export * from './business/legal-text';
 export * from './returns/eligibility';
