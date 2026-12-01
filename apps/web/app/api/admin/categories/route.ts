@@ -28,10 +28,25 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const db = getFirestore(getAdminApp());
-  const snap = await db.collection('categories').orderBy('sortOrder', 'asc').get();
+  const [snap, productsSnap] = await Promise.all([
+    db.collection('categories').orderBy('sortOrder', 'asc').get(),
+    db.collection('products').select('categoryId', 'isActive').get(),
+  ]);
+  // How many products each category holds (all, and those on sale), so the admin sees what archiving would affect.
+  const counts = new Map<string, { total: number; active: number }>();
+  for (const doc of productsSnap.docs) {
+    const { categoryId, isActive } = doc.data() as { categoryId?: unknown; isActive?: unknown };
+    if (typeof categoryId !== 'string') continue;
+    const c = counts.get(categoryId) ?? { total: 0, active: 0 };
+    c.total++;
+    if (isActive !== false) c.active++;
+    counts.set(categoryId, c);
+  }
   const categories = snap.docs.map((doc) => ({
     id: doc.id,
     ...(doc.data() as Record<string, unknown>),
+    productCount: counts.get(doc.id)?.total ?? 0,
+    activeProductCount: counts.get(doc.id)?.active ?? 0,
   }));
 
   return NextResponse.json({ categories }, { status: 200 });

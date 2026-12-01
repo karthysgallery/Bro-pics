@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../../../lib/auth-context';
 import { AdminDrawer } from '../../../components/admin/AdminDrawer';
-import { ConfirmModal } from '../../../components/admin/AdminModal';
+import { AdminModal, ConfirmModal } from '../../../components/admin/AdminModal';
 import { StatusChip } from '../../../components/admin/StatusChip';
 import { FormField } from '../../../components/admin/AdminForm';
 import { useToast } from '../../../components/ui/Toast';
@@ -36,7 +36,10 @@ export default function AdminCategoriesPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Array<Category & { productCount?: number; activeProductCount?: number }>>([]);
+  const [moveFrom, setMoveFrom] = useState<(Category & { productCount?: number }) | null>(null);
+  const [moveTo, setMoveTo] = useState('');
+  const [moving, setMoving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -248,6 +251,28 @@ export default function AdminCategoriesPage() {
     }
   };
 
+  const handleMoveProducts = async () => {
+    if (!user || !moveFrom || !moveTo) return;
+    setMoving(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/admin/categories/${moveFrom.id}/move-products`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toCategoryId: moveTo }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { moved?: number; error?: { message?: string } };
+      if (!res.ok) throw new Error(body.error?.message ?? 'Could not move the products.');
+      showToast(`${body.moved ?? 0} product${body.moved === 1 ? '' : 's'} moved.`, 'success');
+      setMoveFrom(null);
+      await fetchCategories();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not move the products.', 'error');
+    } finally {
+      setMoving(false);
+    }
+  };
+
   return (
     <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-6">
       {/* Header */}
@@ -349,6 +374,11 @@ export default function AdminCategoriesPage() {
                       <StatusChip status={category.isActive ? 'published' : 'archived'} />
                     </div>
                     <div className="flex items-center gap-2 text-2xs text-ink/50 font-mono mt-0.5">
+                      <span className="font-sans">
+                        {category.productCount ?? 0} product{(category.productCount ?? 0) === 1 ? '' : 's'}
+                        {(category.productCount ?? 0) > 0 && ` (${category.activeProductCount ?? 0} on sale)`}
+                      </span>
+                      <span>·</span>
                       <span>/{category.slug}</span>
                       <span>·</span>
                       <span>Sort: {category.sortOrder}</span>
@@ -372,6 +402,18 @@ export default function AdminCategoriesPage() {
                   >
                     Edit
                   </button>
+                  {(category.productCount ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoveFrom(category);
+                        setMoveTo('');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-field text-2xs text-ink/70 font-semibold transition-colors"
+                    >
+                      Move products
+                    </button>
+                  )}
                   {category.isActive && (
                     <button
                       type="button"
@@ -522,6 +564,28 @@ export default function AdminCategoriesPage() {
           </div>
         </div>
       </AdminDrawer>
+
+      <AdminModal isOpen={moveFrom !== null} onClose={() => setMoveFrom(null)} title={`Move products out of "${moveFrom?.name ?? ''}"`} maxWidth="md">
+        <div className="space-y-4">
+          <p className="text-xs text-ink/70">All {moveFrom?.productCount ?? 0} products in this category will move to the category you choose. Orders already placed are not changed.</p>
+          <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink">
+            <option value="">Choose a category</option>
+            {categories
+              .filter((c) => c.id !== moveFrom?.id && c.isActive)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setMoveFrom(null)} className="px-4 py-2 rounded-xl border border-line text-xs font-semibold">Cancel</button>
+            <button type="button" disabled={!moveTo || moving} onClick={handleMoveProducts} className="px-5 py-2 rounded-xl bg-gold hover:bg-gold-deep text-ink text-xs font-bold disabled:opacity-50">
+              {moving ? 'Moving…' : 'Move products'}
+            </button>
+          </div>
+        </div>
+      </AdminModal>
 
       {/* Archive Confirmation Modal */}
       <ConfirmModal
