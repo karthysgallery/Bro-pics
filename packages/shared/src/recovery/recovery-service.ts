@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
-import { customerIdForPhone } from '../billing/invoice-engine';
+import { customerIdForPhone, normalizeIndianMobile } from '../billing/invoice-engine';
+import { isRetryableError, retryDelaySeconds } from '../whatsapp/order-notifications';
 import type { Customer } from '../schemas/billing';
 import type { CartLine } from '../cart/merge-cart-items';
 import { mergeCartItems } from '../cart/merge-cart-items';
@@ -13,6 +14,8 @@ import {
   RECOVERY_TOKENS,
   cartValue,
   decidePreSend,
+  isAbandoned,
+  MAX_REMINDERS,
   expiresAtFor,
   itemCount,
   orderIsPaid,
@@ -58,11 +61,39 @@ async function activeRecordRef(tx: Transaction, db: Firestore, userId: string): 
   return doc ? { ref: doc.ref, data: doc.data() as CartRecovery } : null;
 }
 
+const COOLDOWN_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * Reminders already used on this customer's recent records (last 7 days). A new record starts after them, so emptying
+ * and refilling a cart never restarts the sequence; after "Stop reminders" or a STOP reply nothing more is sent.
+ */
+async function recentlyUsedSteps(tx: Transaction, db: Firestore, userId: string, now: Date): Promise<number> {
+  const snap = await tx.get(db.collection(RECOVERIES).where('userId', '==', userId).where('active', '==', false).limit(20));
+  let used = 0;
+  for (const d of snap.docs) {
+    const r = d.data() as CartRecovery;
+    if (r.closedReason !== 'cart_emptied' && r.closedReason !== 'stopped_by_staff' && r.closedReason !== 'opted_out') continue;
+    if (now.getTime() - Date.parse(r.updatedAt) > COOLDOWN_MS) continue;
+    used = Math.max(used, r.closedReason === 'cart_emptied' ? r.remindersSent : MAX_REMINDERS);
+  }
+  return Math.min(used, MAX_REMINDERS);
+}
+
+function withCarriedSteps(record: CartRecovery, used: number, settings: RecoverySettings): CartRecovery {
+  if (!used) return record;
+  return { ...record, stepsDone: used, remindersSent: used, nextReminderAt: stepDueAt(record.lastActivityAt, used, settings) };
+}
+
 async function customerProfile(db: Firestore, userId: string): Promise<{ name: string | null; phone: string | null }> {
   const snap = await db.collection('users').doc(userId).get();
   const u = (snap.data() ?? {}) as { phone?: string; displayName?: string | null; firstName?: string; lastName?: string };
   const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || (u.displayName ?? '').trim() || null;
-  const phone = typeof u.phone === 'string' && /^\+\d{8,15}$/.test(u.phone) ? u.phone : null;
+  let phone: string | null = null;
+  try {
+    phone = typeof u.phone === 'string' ? normalizeIndianMobile(u.phone) : null; // same +91XXXXXXXXXX as the opt-in uses
+  } catch {
+    phone = null;
+  }
   return { name, phone };
 }
 
@@ -125,8 +156,9 @@ export async function syncFromCart(db: Firestore, userId: string, rawItems: unkn
     }
     const fields = { items, itemCount: itemCount(items), updatedAt: nowIso };
     if (!current) {
+      const used = await recentlyUsedSteps(tx, db, userId, now);
       const ref = db.collection(RECOVERIES).doc();
-      const record = { ...newRecord(ref.id, userId, profile, nowIso, settings), ...fields, value: cartValue(items) };
+      const record = { ...withCarriedSteps(newRecord(ref.id, userId, profile, nowIso, settings), used, settings), ...fields, value: cartValue(items) };
       tx.create(ref, record);
       return 'created';
     }
@@ -176,6 +208,11 @@ export async function syncFromOrder(db: Firestore, orderId: string, before: Orde
     const current = await activeRecordRef(tx, db, o.userId);
     if (paid) {
       if (!current) return 'none';
+      if (!isAbandoned(current.data, settings, now)) {
+        // Paid while still in the normal flow: an ordinary purchase, not a recovery.
+        tx.update(current.ref, { active: false, closedReason: 'purchased', orderId: o.id, orderNo: o.orderNo, nextReminderAt: null, manualRequestedAt: null, updatedAt: nowIso });
+        return 'purchased';
+      }
       tx.update(current.ref, {
         active: false,
         segment: 'recovered',
@@ -199,8 +236,9 @@ export async function syncFromOrder(db: Firestore, orderId: string, before: Orde
     }
     const orderFields = { segment, orderId: o.id, orderNo: o.orderNo, razorpayOrderId: o.razorpayOrderId, value: o.total, updatedAt: nowIso };
     if (!current) {
+      const used = await recentlyUsedSteps(tx, db, o.userId, now);
       const ref = db.collection(RECOVERIES).doc();
-      tx.create(ref, { ...newRecord(ref.id, o.userId, { name: after.customerName ?? profile.name, phone: profile.phone }, nowIso, settings), ...orderFields });
+      tx.create(ref, { ...withCarriedSteps(newRecord(ref.id, o.userId, { name: after.customerName ?? profile.name, phone: profile.phone }, nowIso, settings), used, settings), ...orderFields });
       return 'created';
     }
     const isNewAttempt = current.data.orderId !== o.id || !before;
@@ -407,6 +445,10 @@ export async function processRecord(deps: SweepDeps, recoveryId: string, setting
   switch (decision.action) {
     case 'recovered': {
       const o = decision.order;
+      if (!isAbandoned(record, settings, facts.now)) {
+        await guarded((tx) => tx.update(ref, { active: false, closedReason: 'purchased', orderId: o.id, orderNo: o.orderNo, nextReminderAt: null, manualRequestedAt: null, updatedAt: nowIso }));
+        return 'closed';
+      }
       await guarded((tx, r) =>
         tx.update(ref, { active: false, segment: 'recovered', recoveredAt: nowIso, recoveredOrderId: o.id, recoveredValue: o.total, recoveredAfterReminder: r.remindersSent > 0, orderId: o.id, orderNo: o.orderNo, nextReminderAt: null, manualRequestedAt: null, updatedAt: nowIso })
       );
@@ -454,11 +496,19 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
   const msgRef = db.collection('whatsappMessages').doc(msgId);
   const manual = Boolean(record.manualRequestedAt);
 
-  // Claim this step once: the message doc id is unique per (record, step).
+  // Claim this step once: the message doc id is unique per (record, step). A failed attempt that can succeed later
+  // (network, WhatsApp throttling) may be claimed again, up to 3 attempts in all.
   const claimed = await db.runTransaction(async (tx) => {
     const [s, m] = await Promise.all([tx.get(ref), tx.get(msgRef)]);
     const r = s.data() as CartRecovery | undefined;
-    if (!r?.active || r.stepsDone !== step - 1 || m.exists) return false;
+    if (!r?.active || r.stepsDone !== step - 1) return null;
+    if (m.exists) {
+      const prev = m.data() as { status?: string; retryable?: boolean; attempts?: number };
+      if (prev.status !== 'failed' || !prev.retryable || (prev.attempts ?? 1) >= 3) return null;
+      tx.update(msgRef, { status: 'queued', updatedAt: nowIso, statusHistory: FieldValue.arrayUnion({ status: 'queued', at: nowIso }) });
+      tx.update(ref, { stepsDone: step, segment, manualRequestedAt: null, nextReminderAt: stepDueAt(r.lastActivityAt, step, settings), updatedAt: nowIso });
+      return { attempts: prev.attempts ?? 1 };
+    }
     tx.create(msgRef, {
       id: msgId,
       category: 'marketing',
@@ -477,9 +527,10 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
       nextAttemptAt: null,
     });
     tx.update(ref, { stepsDone: step, segment, manualRequestedAt: null, nextReminderAt: stepDueAt(r.lastActivityAt, step, settings), updatedAt: nowIso });
-    return true;
+    return { attempts: 0 };
   });
   if (!claimed) return 'idle';
+  const attempts = claimed.attempts + 1;
 
   const log = (outcome: 'sent' | 'failed', reason: string | null) =>
     ref.update({ reminders: FieldValue.arrayUnion({ step, outcome, at: nowIso, template, messageId: msgId, reason, manual }), ...(outcome === 'sent' ? { remindersSent: FieldValue.increment(1) } : {}) });
@@ -496,12 +547,25 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
       ],
     });
     const at = new Date().toISOString();
-    await msgRef.update({ status: 'sent', providerMessageId, attempts: 1, updatedAt: at, statusHistory: FieldValue.arrayUnion({ status: 'sent', at }) });
+    await msgRef.update({ status: 'sent', providerMessageId, error: null, retryable: false, attempts, updatedAt: at, statusHistory: FieldValue.arrayUnion({ status: 'sent', at }) });
     await log('sent', null);
     return 'sent';
   } catch (err) {
     const error = (err instanceof Error ? err.message : String(err)).replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 300);
-    await msgRef.update({ status: 'failed', error, attempts: 1, updatedAt: new Date().toISOString() }).catch(() => undefined);
+    const delay = attempts < 3 && isRetryableError(error) ? retryDelaySeconds(attempts) : null;
+    await msgRef.update({ status: 'failed', error, retryable: delay !== null, attempts, updatedAt: new Date().toISOString(), statusHistory: FieldValue.arrayUnion({ status: 'failed', at: new Date().toISOString() }) }).catch(() => undefined);
+    if (delay !== null) {
+      // Give the step back and try again later (the re-checks run again first: a payment or STOP meanwhile still wins).
+      await db
+        .runTransaction(async (tx) => {
+          const s = await tx.get(ref);
+          const r = s.data() as CartRecovery | undefined;
+          if (!r?.active || r.stepsDone !== step) return;
+          tx.update(ref, { stepsDone: step - 1, nextReminderAt: new Date(Date.now() + delay * 1000).toISOString(), updatedAt: new Date().toISOString() });
+        })
+        .catch(() => undefined);
+      return 'failed';
+    }
     await log('failed', error);
     return 'failed';
   }

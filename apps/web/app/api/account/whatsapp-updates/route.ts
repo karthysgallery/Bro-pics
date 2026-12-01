@@ -6,6 +6,7 @@ import { checkRateLimit } from '../../../../lib/rate-limit';
 import { customerIdForPhone, normalizeIndianMobile } from '@bro-pics/shared/src/billing/invoice-engine';
 import { isSuppressed, recordCustomerOptIn, recordMarketingOptOut } from '@bro-pics/shared/src/whatsapp/consent';
 import type { Customer } from '@bro-pics/shared/src/schemas/billing';
+import { loadRecoverySettings } from '@bro-pics/shared/src/recovery/recovery-service';
 
 /**
  * The signed-in customer's own choice about WhatsApp reminders and offers (marketing permission).
@@ -32,6 +33,8 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (!rl.allowed) return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } });
   const uid = await getUserIdFromAuthHeader(request);
   if (!uid) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  // The box shows only once the owner switched it on (Admin → Cart recovery → Settings), after approving the wording.
+  if (!(await loadRecoverySettings(billingDb())).checkoutOptInEnabled) return NextResponse.json({ status: 'not_opted_in', available: false });
   const phone = await verifiedPhone(uid);
   if (!phone) return NextResponse.json({ status: 'not_opted_in', available: false });
   const db = billingDb();

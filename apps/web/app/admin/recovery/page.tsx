@@ -52,6 +52,7 @@ interface Settings {
   quietEndHour: number;
   expiryHours: number;
   minValue: number;
+  checkoutOptInEnabled: boolean;
 }
 interface Template {
   key: string;
@@ -101,7 +102,7 @@ const CLOSED_TEXT: Record<string, string> = {
   opted_out: 'Customer said STOP',
 };
 
-type Tab = 'active' | Segment | 'closed';
+type Tab = 'active' | Segment | 'closed' | 'shopping';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'active', label: 'All open' },
   { id: 'abandoned_cart', label: 'Abandoned cart' },
@@ -110,6 +111,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'pending_payment', label: 'Pending payment' },
   { id: 'recovered', label: 'Recovered' },
   { id: 'closed', label: 'Expired / closed' },
+  { id: 'shopping', label: 'Still shopping' },
 ];
 
 const formatINR = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -125,6 +127,12 @@ function ago(iso: string | null): string {
 function when(iso: string | null): string {
   if (!iso) return '—';
   return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+/** Active, no reminder yet, and the first reminder's wait has not passed: the customer is probably still shopping or paying. */
+function stillShopping(r: Row, settings: Settings | undefined): boolean {
+  if (!r.active || r.remindersSent > 0) return false;
+  const first = settings?.steps[0]?.delayMinutes ?? 45;
+  return Date.now() < Date.parse(r.lastActivityAt) + first * 60_000;
 }
 const hoursLabel = (mins: number) => (mins < 60 ? `${mins} min` : mins % 60 === 0 ? `${mins / 60} h` : `${(mins / 60).toFixed(1)} h`);
 
@@ -174,7 +182,7 @@ export default function AdminRecoveryPage() {
 
   const since = Date.now() - periodDays * 86_400_000;
   const stats = useMemo(() => {
-    const rows = data?.records ?? [];
+    const rows = (data?.records ?? []).filter((r) => !stillShopping(r, data?.settings));
     const open = rows.filter((r) => r.active);
     const inPeriod = rows.filter((r) => Date.parse(r.createdAt) >= since);
     const recovered = rows.filter((r) => r.segment === 'recovered' && r.recoveredAt && Date.parse(r.recoveredAt) >= since);
@@ -198,9 +206,10 @@ export default function AdminRecoveryPage() {
 
   const counts = useMemo(() => {
     const rows = data?.records ?? [];
-    const c: Record<Tab, number> = { active: 0, abandoned_cart: 0, abandoned_checkout: 0, failed_payment: 0, pending_payment: 0, recovered: 0, expired: 0, closed: 0 };
+    const c: Record<Tab, number> = { active: 0, abandoned_cart: 0, abandoned_checkout: 0, failed_payment: 0, pending_payment: 0, recovered: 0, expired: 0, closed: 0, shopping: 0 };
     for (const r of rows) {
-      if (r.active) {
+      if (stillShopping(r, data?.settings)) c.shopping++;
+      else if (r.active) {
         c.active++;
         c[r.segment]++;
       } else if (r.segment === 'recovered') c.recovered++;
@@ -212,7 +221,8 @@ export default function AdminRecoveryPage() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.records ?? []).filter((r) => {
-      const inTab = tab === 'active' ? r.active : tab === 'recovered' ? r.segment === 'recovered' : tab === 'closed' ? !r.active && r.segment !== 'recovered' : r.active && r.segment === tab;
+      const shopping = stillShopping(r, data?.settings);
+      const inTab = tab === 'shopping' ? shopping : shopping ? false : tab === 'active' ? r.active : tab === 'recovered' ? r.segment === 'recovered' : tab === 'closed' ? !r.active && r.segment !== 'recovered' : r.active && r.segment === tab;
       if (!inTab) return false;
       if (!q) return true;
       return [r.customerName, r.phone, r.orderNo, ...r.items.map((i) => i.title)].some((v) => String(v ?? '').toLowerCase().includes(q));
@@ -490,6 +500,13 @@ function SettingsPanel({ initial, onSave }: { initial: Settings; onSave: (s: Set
         <span>
           <span className="font-semibold text-ink">Automatic reminders</span>
           <span className="block text-xs text-ink/60">Off: nothing is sent automatically; staff can still send one with “Send reminder now”.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2.5">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-ink" checked={s.checkoutOptInEnabled} onChange={(e) => setS((x) => ({ ...x, checkoutOptInEnabled: e.target.checked }))} />
+        <span>
+          <span className="font-semibold text-ink">Ask for WhatsApp permission at checkout</span>
+          <span className="block text-xs text-ink/60">Shows an unticked box: “Send me order reminders and offers on WhatsApp. Reply STOP anytime to stop.” Reminders go only to customers who tick it (or said yes another way).</span>
         </span>
       </label>
       <div className="space-y-2">

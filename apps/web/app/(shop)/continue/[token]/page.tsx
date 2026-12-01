@@ -12,6 +12,10 @@ interface Saved {
   paymentFailed: boolean;
 }
 
+/** The token moves out of the address bar into this tab's storage, so no later page (sign-in, tracking) ever sees it. */
+const TOKEN_KEY = 'kg_continue_token';
+const SAVED_PATH = '/continue/saved';
+
 const formatINR = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 /**
@@ -19,7 +23,8 @@ const formatINR = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN',
  * and the items go back into their own cart. The link never signs anyone in and shows no personal details.
  */
 export default function ContinueOrderPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = use(params);
+  const { token: fromUrl } = use(params);
+  const [token, setToken] = useState<string | null>(null);
   const { user, loading } = useAuth();
   const router = useRouter();
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -27,6 +32,31 @@ export default function ContinueOrderPage({ params }: { params: Promise<{ token:
   const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
+    if (fromUrl === 'saved') {
+      let stored: string | null = null;
+      try {
+        stored = sessionStorage.getItem(TOKEN_KEY);
+      } catch {
+        /* storage blocked */
+      }
+      if (stored) setToken(stored);
+      else setProblem('Please open the link from your WhatsApp message again.');
+      return;
+    }
+    try {
+      sessionStorage.setItem(TOKEN_KEY, fromUrl);
+      // Through the router (a raw history.replaceState is undone by Next's own first render). The page then
+      // re-renders as /continue/saved and reads the token back from storage.
+      router.replace(SAVED_PATH, { scroll: false });
+      return;
+    } catch {
+      /* storage blocked: after signing in, the customer opens the WhatsApp link again (still never in a tracked address) */
+    }
+    setToken(fromUrl);
+  }, [fromUrl, router]);
+
+  useEffect(() => {
+    if (!token) return;
     let cancelled = false;
     fetch(`/api/recovery/${encodeURIComponent(token)}`, { cache: 'no-store' })
       .then(async (res) => {
@@ -42,7 +72,7 @@ export default function ContinueOrderPage({ params }: { params: Promise<{ token:
   }, [token]);
 
   const restore = async () => {
-    if (!user) return;
+    if (!user || !token) return;
     setRestoring(true);
     setProblem(null);
     try {
@@ -50,6 +80,11 @@ export default function ContinueOrderPage({ params }: { params: Promise<{ token:
       const res = await fetch(`/api/recovery/${encodeURIComponent(token)}`, { method: 'POST', headers: { Authorization: `Bearer ${idToken}` } });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; goTo?: string; message?: string };
       if (!res.ok || !body.ok) throw new Error(body.message ?? 'Could not restore your order.');
+      try {
+        sessionStorage.removeItem(TOKEN_KEY);
+      } catch {
+        /* nothing to clean */
+      }
       router.replace(body.goTo === '/checkout' ? '/checkout' : '/cart');
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'Could not restore your order.');
@@ -57,7 +92,8 @@ export default function ContinueOrderPage({ params }: { params: Promise<{ token:
     }
   };
 
-  const signInHref = `/signin?redirect=${encodeURIComponent(`/continue/${token}`)}`;
+  // The sign-in page is tracked, so its address must not carry the token: it comes back to /continue/saved.
+  const signInHref = `/signin?redirect=${encodeURIComponent(SAVED_PATH)}`;
 
   return (
     <main className="mx-auto max-w-lg px-4 py-10 md:py-16">

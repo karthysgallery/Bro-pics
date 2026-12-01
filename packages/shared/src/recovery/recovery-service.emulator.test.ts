@@ -13,6 +13,7 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
   let db: Firestore;
   const run = Math.random().toString(36).slice(2, 8);
   let n = 0;
+  const phoneRun = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
   const line = (title = 'Couple frame', price = 59900) => ({ variantId: `v_${run}`, personalizationId: `p_${run}_${++n}`, title, unitPriceSnapshot: price, qty: 1 });
 
   beforeAll(async () => {
@@ -22,7 +23,8 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
 
   async function customer(opts: { optIn?: boolean; phone?: string } = {}) {
     const uid = `qa_rec_${run}_${++n}`;
-    const phone = opts.phone ?? `+9190000${String(10000 + n).slice(-5)}`;
+    // Unique per run, so records left by earlier runs never share a number with this one.
+    const phone = opts.phone ?? `+919${phoneRun}${String(1000 + n).slice(-3)}`;
     await db.collection('users').doc(uid).set({ phone, displayName: 'Test Customer' });
     await db.collection('customers').doc(customerIdForPhone(phone)).set({
       id: customerIdForPhone(phone),
@@ -44,7 +46,7 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     linkBase: 'https://example.test/continue/',
     now: () => over.at,
     ...over,
-  }) as SweepDeps & { transport: MockTransport };
+  }) as unknown as SweepDeps & { transport: MockTransport };
   // 12:00 India time on a fixed day, plus offsets.
   const base = Date.parse('2026-12-01T06:30:00.000Z');
   const at = (minutes: number) => new Date(base + minutes * 60_000);
@@ -193,6 +195,72 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     const [rec] = await active(uid);
     expect(rec).toMatchObject({ active: false, segment: 'expired' });
     expect(await lookupRecoveryToken(db, lastToken, at(8 * 24 * 60))).toEqual({ ok: false, reason: 'expired' });
+  });
+
+  it('an ordinary quick purchase is NOT a recovery; a purchase after the cart was abandoned is', async () => {
+    const quick = await customer();
+    await cartAt(quick.uid, [line()], 0);
+    const o = { orderNo: 'KG-QA-Q', userId: quick.uid, status: 'pending_payment', paymentStatus: 'pending', total: 59900, placedAt: Timestamp.fromDate(at(2)) };
+    await syncFromOrder(db, `qa_rec_q_${run}`, undefined, o, { now: at(2) });
+    expect(await syncFromOrder(db, `qa_rec_q_${run}`, o, { ...o, status: 'paid', paymentStatus: 'paid' }, { now: at(3) })).toBe('purchased');
+    expect((await active(quick.uid))[0]).toMatchObject({ active: false, closedReason: 'purchased', recoveredAt: null });
+
+    const late = await customer();
+    await cartAt(late.uid, [line()], 0);
+    const o2 = { ...o, userId: late.uid, orderNo: 'KG-QA-L', placedAt: Timestamp.fromDate(at(120)) };
+    await syncFromOrder(db, `qa_rec_l_${run}`, o2, { ...o2, status: 'paid', paymentStatus: 'paid' }, { now: at(121) });
+    expect((await active(late.uid))[0]).toMatchObject({ segment: 'recovered', recoveredAfterReminder: false });
+  });
+
+  it('emptying and refilling a cart does not restart the reminders (7-day cooldown); "Stop" blocks new ones', async () => {
+    const { uid, phone } = await customer();
+    await cartAt(uid, [line()], 0);
+    const d1 = deps({ at: at(46) });
+    await runRecoverySweep(d1);
+    expect(d1.transport.sent.filter((m) => m.to === phone)).toHaveLength(1);
+    await cartAt(uid, [], 50); // closed: cart emptied
+    await cartAt(uid, [line('Again')], 55); // new record carries the reminder already used
+    let open = (await active(uid)).find((r) => r.active)!;
+    expect(open).toMatchObject({ stepsDone: 1, remindersSent: 1 });
+    const d2 = deps({ at: at(100) });
+    await runRecoverySweep(d2);
+    expect(d2.transport.sent.filter((m) => m.to === phone)).toHaveLength(0); // reminder 1 not repeated
+
+    await db.collection(RECOVERIES).doc(open.id).update({ active: false, closedReason: 'stopped_by_staff', updatedAt: at(101).toISOString() });
+    await cartAt(uid, [], 102);
+    await cartAt(uid, [line('Third')], 103);
+    open = (await active(uid)).find((r) => r.active)!;
+    expect(open).toMatchObject({ stepsDone: 3, nextReminderAt: null });
+  });
+
+  it('a temporary WhatsApp failure is retried for the same step; a permanent one is not', async () => {
+    class Flaky extends MockTransport {
+      constructor(private errors: string[]) {
+        super();
+      }
+      override async sendTemplate(input: Parameters<MockTransport['sendTemplate']>[0]) {
+        const e = this.errors.shift();
+        if (e) throw new Error(e);
+        return super.sendTemplate(input);
+      }
+    }
+    const a = await customer();
+    await cartAt(a.uid, [line()], 0);
+    const flaky = new Flaky(['WhatsApp: HTTP 503']);
+    await runRecoverySweep({ ...deps({ at: at(46) }), transport: flaky });
+    let [rec] = await active(a.uid);
+    expect(rec).toMatchObject({ stepsDone: 0, remindersSent: 0 });
+    await runRecoverySweep({ ...deps({ at: at(60) }), transport: flaky }); // after the 5-minute backoff
+    [rec] = await active(a.uid);
+    expect(rec).toMatchObject({ stepsDone: 1, remindersSent: 1 });
+    expect(flaky.sent.filter((m) => m.to === a.phone)).toHaveLength(1);
+
+    const b = await customer();
+    await cartAt(b.uid, [line()], 0);
+    await runRecoverySweep({ ...deps({ at: at(46) }), transport: new Flaky(['WhatsApp: Template name does not exist (code 132001)']) });
+    [rec] = await active(b.uid);
+    expect(rec).toMatchObject({ stepsDone: 1, remindersSent: 0 });
+    expect(rec.reminders[0]).toMatchObject({ outcome: 'failed' });
   });
 
   it('restore link: only the owner can restore; items merge into the current cart without duplicates', async () => {

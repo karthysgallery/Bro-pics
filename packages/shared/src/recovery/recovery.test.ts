@@ -121,6 +121,7 @@ describe('settings', () => {
   it('defaults are off with 45 min / 24 h / 48 h', () => {
     expect(readRecoverySettings(undefined)).toEqual(DEFAULT_RECOVERY_SETTINGS);
     expect(DEFAULT_RECOVERY_SETTINGS.automationEnabled).toBe(false);
+    expect(DEFAULT_RECOVERY_SETTINGS.checkoutOptInEnabled).toBe(false);
     expect(DEFAULT_RECOVERY_SETTINGS.steps.map((s) => s.delayMinutes)).toEqual([45, 1440, 2880]);
   });
   it('rejects bad input', () => {

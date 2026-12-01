@@ -27,7 +27,9 @@ export const SEGMENT_LABEL: Record<RecoverySegment, string> = {
 };
 
 /** Why an active record was closed without a purchase. */
-export type CloseReason = 'cart_emptied' | 'expired' | 'stopped_by_staff' | 'opted_out';
+export type CloseReason = 'cart_emptied' | 'expired' | 'stopped_by_staff' | 'opted_out' | 'purchased';
+// 'purchased' = the customer paid before the cart ever counted as abandoned (an ordinary purchase). Such records are
+// not recoveries and are left out of every Admin number.
 
 export type ReminderOutcome = 'sent' | 'skipped' | 'failed';
 
@@ -103,6 +105,8 @@ export interface RecoverySettings {
   expiryHours: number;
   /** Carts below this value (paise) get no automatic reminder. */
   minValue: number;
+  /** Show the "WhatsApp reminders and offers" box at checkout. Off until the owner approves the wording. */
+  checkoutOptInEnabled: boolean;
 }
 
 export const MAX_REMINDERS = 3;
@@ -114,6 +118,7 @@ export const DEFAULT_RECOVERY_SETTINGS: RecoverySettings = {
   quietEndHour: 9,
   expiryHours: 7 * 24,
   minValue: 0,
+  checkoutOptInEnabled: false,
 };
 
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
@@ -122,12 +127,14 @@ const int = (v: unknown): number | null => (typeof v === 'number' && Number.isIn
 export function readRecoverySettings(raw: unknown): RecoverySettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const v = validateRecoverySettings({ ...DEFAULT_RECOVERY_SETTINGS, ...r });
-  return v.ok ? v.value : { ...DEFAULT_RECOVERY_SETTINGS, automationEnabled: r.automationEnabled === true };
+  return v.ok ? v.value : { ...DEFAULT_RECOVERY_SETTINGS, automationEnabled: r.automationEnabled === true, checkoutOptInEnabled: r.checkoutOptInEnabled === true };
 }
 
 export function validateRecoverySettings(input: unknown): { ok: true; value: RecoverySettings } | { ok: false; message: string } {
   const r = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   if (typeof r.automationEnabled !== 'boolean') return { ok: false, message: 'automationEnabled must be true or false.' };
+  const checkoutOptInEnabled = r.checkoutOptInEnabled === undefined ? false : r.checkoutOptInEnabled;
+  if (typeof checkoutOptInEnabled !== 'boolean') return { ok: false, message: 'checkoutOptInEnabled must be true or false.' };
   if (!Array.isArray(r.steps) || r.steps.length < 1 || r.steps.length > MAX_REMINDERS) return { ok: false, message: `Set 1 to ${MAX_REMINDERS} reminders.` };
   const steps: RecoveryStep[] = [];
   let previous = 0;
@@ -146,7 +153,7 @@ export function validateRecoverySettings(input: unknown): { ok: true; value: Rec
   if (expiry * 60 <= previous) return { ok: false, message: 'Expiry must be later than the last reminder.' };
   const minValue = int(r.minValue);
   if (minValue === null || minValue < 0 || minValue > 10_000_000) return { ok: false, message: 'Minimum cart value is not valid.' };
-  return { ok: true, value: { automationEnabled: r.automationEnabled, steps, quietStartHour: qs, quietEndHour: qe, expiryHours: expiry, minValue } };
+  return { ok: true, value: { automationEnabled: r.automationEnabled, steps, quietStartHour: qs, quietEndHour: qe, expiryHours: expiry, minValue, checkoutOptInEnabled } };
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +166,16 @@ export function stepDueAt(lastActivityAt: string, stepIndex: number, settings: R
   const step = settings.steps[stepIndex];
   if (!step || stepIndex >= MAX_REMINDERS) return null;
   return new Date(Date.parse(lastActivityAt) + step.delayMinutes * MIN).toISOString();
+}
+
+/**
+ * A cart counts as ABANDONED once a reminder went out, or once the first reminder's wait has passed since the last
+ * activity. Before that the customer is simply still shopping or paying, and a purchase then is an ordinary sale.
+ */
+export function isAbandoned(r: Pick<CartRecovery, 'remindersSent' | 'lastActivityAt'>, settings: Pick<RecoverySettings, 'steps'>, at: Date): boolean {
+  if (r.remindersSent > 0) return true;
+  const first = settings.steps[0]?.delayMinutes ?? DEFAULT_RECOVERY_SETTINGS.steps[0].delayMinutes;
+  return at.getTime() >= Date.parse(r.lastActivityAt) + first * MIN;
 }
 
 export function expiresAtFor(lastActivityAt: string, settings: RecoverySettings): string {

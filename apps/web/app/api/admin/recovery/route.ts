@@ -39,7 +39,8 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const store = db();
   const [snap, settingsSnap] = await Promise.all([store.collection(RECOVERIES).orderBy('updatedAt', 'desc').limit(LIMIT).get(), store.collection(RECOVERY_SETTINGS_DOC.collection).doc(RECOVERY_SETTINGS_DOC.id).get()]);
-  const records = snap.docs.map((d) => d.data() as CartRecovery);
+  // Ordinary purchases (paid before the cart ever counted as abandoned) are not recoveries: never shown or counted.
+  const records = snap.docs.map((d) => d.data() as CartRecovery).filter((r) => r.closedReason !== 'purchased');
 
   // Delivery status of every reminder, and each customer's permission, in two batched reads.
   const messageIds = [...new Set(records.flatMap((r) => (r.reminders ?? []).map((x) => x.messageId).filter((x): x is string => Boolean(x))))];
