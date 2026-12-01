@@ -4,7 +4,7 @@ import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestor
 import { MockTransport } from '../whatsapp/service';
 import { customerIdForPhone } from '../billing/invoice-engine';
 import { RECOVERIES, RECOVERY_SETTINGS_DOC, RECOVERY_TOKENS, DEFAULT_RECOVERY_SETTINGS, type CartRecovery, type PaymentProbe } from './recovery';
-import { hashToken, lookupRecoveryToken, restoreFromToken, runRecoverySweep, syncFromCart, syncFromOrder, type SweepDeps } from './recovery-service';
+import { hashToken, lookupRecoveryToken, processRecord, restoreFromToken, runRecoverySweep, syncFromCart, syncFromOrder, type SweepDeps } from './recovery-service';
 
 // Real Firestore (emulator): firebase emulators:exec --only firestore "cd packages/shared && npx vitest run src/recovery"
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -91,6 +91,18 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     const d3 = deps({ at: at(47) });
     await runRecoverySweep(d3);
     expect(d3.transport.sent.filter((m) => m.to === phone)).toHaveLength(0);
+  });
+
+  it('a sweep working from an old due list never sends the next step straight after the previous one', async () => {
+    const { uid, phone } = await customer();
+    await cartAt(uid, [line()], 0);
+    const [rec0] = await active(uid);
+    const d1 = deps({ at: at(46) });
+    await runRecoverySweep(d1); // step 1 sent; next due in 24 h
+    const d2 = deps({ at: at(46) });
+    expect(await processRecord(d2, rec0.id, { ...DEFAULT_RECOVERY_SETTINGS, automationEnabled: true })).toBe('idle');
+    expect(d2.transport.sent.filter((m) => m.to === phone)).toHaveLength(0);
+    expect((await active(uid))[0]).toMatchObject({ stepsDone: 1, remindersSent: 1 });
   });
 
   it('no WhatsApp permission → nothing sent, the step is logged as skipped with the reason', async () => {
@@ -233,7 +245,7 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     expect(open).toMatchObject({ stepsDone: 3, nextReminderAt: null });
   });
 
-  it('a temporary WhatsApp failure is retried for the same step; a permanent one is not', async () => {
+  it('a definite WhatsApp rejection (throttled) is retried; a permanent error or a timeout is not (could double-send)', async () => {
     class Flaky extends MockTransport {
       constructor(private errors: string[]) {
         super();
@@ -246,7 +258,7 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     }
     const a = await customer();
     await cartAt(a.uid, [line()], 0);
-    const flaky = new Flaky(['WhatsApp: HTTP 503']);
+    const flaky = new Flaky(['WhatsApp: Too many messages (code 130429)']);
     await runRecoverySweep({ ...deps({ at: at(46) }), transport: flaky });
     let [rec] = await active(a.uid);
     expect(rec).toMatchObject({ stepsDone: 0, remindersSent: 0 });
@@ -261,6 +273,12 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     [rec] = await active(b.uid);
     expect(rec).toMatchObject({ stepsDone: 1, remindersSent: 0 });
     expect(rec.reminders[0]).toMatchObject({ outcome: 'failed' });
+
+    const c = await customer();
+    await cartAt(c.uid, [line()], 0);
+    await runRecoverySweep({ ...deps({ at: at(46) }), transport: new Flaky(['WhatsApp: HTTP 504']) });
+    [rec] = await active(c.uid);
+    expect(rec).toMatchObject({ stepsDone: 1, remindersSent: 0 }); // not retried: it may have been delivered
   });
 
   it('restore link: only the owner can restore; items merge into the current cart without duplicates', async () => {

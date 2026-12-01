@@ -2,7 +2,17 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { customerIdForPhone, normalizeIndianMobile } from '../billing/invoice-engine';
-import { isRetryableError, retryDelaySeconds } from '../whatsapp/order-notifications';
+import { retryDelaySeconds } from '../whatsapp/order-notifications';
+
+/**
+ * Retry ONLY when WhatsApp clearly refused the message (rate limit / throttling). A timeout, network drop or 5xx is
+ * left alone: the message may already have reached the customer, and a retry could send it twice.
+ */
+export function isDefiniteRejection(message: string): boolean {
+  if (/HTTP 429\b/.test(message)) return true;
+  const code = /\(code (\d+)\)/.exec(message)?.[1];
+  return code !== undefined && ['4', '17', '32', '613', '80007', '130429', '131056'].includes(code);
+}
 import type { Customer } from '../schemas/billing';
 import type { CartLine } from '../cart/merge-cart-items';
 import { mergeCartItems } from '../cart/merge-cart-items';
@@ -68,10 +78,13 @@ const COOLDOWN_MS = 7 * 24 * 60 * 60_000;
  * and refilling a cart never restarts the sequence; after "Stop reminders" or a STOP reply nothing more is sent.
  */
 async function recentlyUsedSteps(tx: Transaction, db: Firestore, userId: string, now: Date): Promise<number> {
-  const snap = await tx.get(db.collection(RECOVERIES).where('userId', '==', userId).where('active', '==', false).limit(20));
+  // Scoped to the cooldown window and newest first, so older records can never crowd out a recent stop.
+  const cutoff = new Date(now.getTime() - COOLDOWN_MS).toISOString();
+  const snap = await tx.get(db.collection(RECOVERIES).where('userId', '==', userId).where('updatedAt', '>=', cutoff).orderBy('updatedAt', 'desc').limit(50));
   let used = 0;
   for (const d of snap.docs) {
     const r = d.data() as CartRecovery;
+    if (r.active) continue;
     if (r.closedReason !== 'cart_emptied' && r.closedReason !== 'stopped_by_staff' && r.closedReason !== 'opted_out') continue;
     if (now.getTime() - Date.parse(r.updatedAt) > COOLDOWN_MS) continue;
     used = Math.max(used, r.closedReason === 'cart_emptied' ? r.remindersSent : MAX_REMINDERS);
@@ -428,6 +441,9 @@ export async function processRecord(deps: SweepDeps, recoveryId: string, setting
   const snap = await ref.get();
   const record = snap.data() as CartRecovery | undefined;
   if (!record?.active) return 'idle';
+  // The due list may be stale (another sweep just sent a step and moved the time on): re-check on the fresh record.
+  const nowCheck = (deps.now ?? (() => new Date()))().toISOString();
+  if (!record.manualRequestedAt && (!record.nextReminderAt || record.nextReminderAt > nowCheck)) return 'idle';
   const facts = await factsFor(deps, record, settings);
   const decision = decidePreSend(facts);
   const nowIso = facts.now.toISOString();
@@ -502,6 +518,8 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
     const [s, m] = await Promise.all([tx.get(ref), tx.get(msgRef)]);
     const r = s.data() as CartRecovery | undefined;
     if (!r?.active || r.stepsDone !== step - 1) return null;
+    // Inside the transaction: still due (or asked for by staff). Stops a second sweep sending the next step at once.
+    if (!r.manualRequestedAt && (!r.nextReminderAt || r.nextReminderAt > nowIso)) return null;
     if (m.exists) {
       const prev = m.data() as { status?: string; retryable?: boolean; attempts?: number };
       if (prev.status !== 'failed' || !prev.retryable || (prev.attempts ?? 1) >= 3) return null;
@@ -552,7 +570,7 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
     return 'sent';
   } catch (err) {
     const error = (err instanceof Error ? err.message : String(err)).replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 300);
-    const delay = attempts < 3 && isRetryableError(error) ? retryDelaySeconds(attempts) : null;
+    const delay = attempts < 3 && isDefiniteRejection(error) ? retryDelaySeconds(attempts) : null;
     await msgRef.update({ status: 'failed', error, retryable: delay !== null, attempts, updatedAt: new Date().toISOString(), statusHistory: FieldValue.arrayUnion({ status: 'failed', at: new Date().toISOString() }) }).catch(() => undefined);
     if (delay !== null) {
       // Give the step back and try again later (the re-checks run again first: a payment or STOP meanwhile still wins).

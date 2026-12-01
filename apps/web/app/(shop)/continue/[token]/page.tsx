@@ -62,7 +62,14 @@ export default function ContinueOrderPage({ params }: { params: Promise<{ token:
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as Partial<Saved> & { ok?: boolean; message?: string };
         if (cancelled) return;
-        if (!res.ok || !body.ok) setProblem(body.message ?? 'This link is not valid.');
+        if (!res.ok || !body.ok) {
+          setProblem(body.message ?? 'This link is not valid.');
+          try {
+            sessionStorage.removeItem(TOKEN_KEY); // a dead link is not kept in the browser
+          } catch {
+            /* nothing to clean */
+          }
+        }
         else setSaved(body as Saved);
       })
       .catch(() => !cancelled && setProblem('Could not open this link. Check your connection and try again.'));
