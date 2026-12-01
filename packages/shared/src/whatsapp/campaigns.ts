@@ -2,7 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { Campaign, CampaignAudience, Customer, Invoice } from '../schemas/billing';
 import type { WhatsAppService } from './service';
-import { isSuppressed, loadSuppressedIds, marketingEligibility } from './consent';
+import { isSuppressed, loadSuppressedIds, topicEligibility } from './consent';
 import { marketingTemplateProblem } from './template-registry';
 
 /**
@@ -15,7 +15,8 @@ import { marketingTemplateProblem } from './template-registry';
 
 /** Who the audience rule picks, among customers who opted in to marketing. */
 export function matchesAudience(c: Customer, audience: CampaignAudience, ctx: { now: Date; categoryBuyers?: Set<string>; suppressed?: Set<string> }): boolean {
-  if (!marketingEligibility(c, { suppressed: ctx.suppressed?.has(c.id) ?? false }).eligible) return false;
+  // Campaigns are offers: the customer must not have switched offers off.
+  if (!topicEligibility(c, 'offers', { suppressed: ctx.suppressed?.has(c.id) ?? false }).eligible) return false;
   const purchases = c.stats.onlineOrders + c.stats.posPurchases;
   const last = c.stats.lastPurchaseAt ? new Date(c.stats.lastPurchaseAt).getTime() : null;
   const daysAgo = (d: number) => ctx.now.getTime() - d * 86_400_000;
@@ -111,7 +112,7 @@ export async function sendCampaignBatch(db: Firestore, wa: WhatsAppService, camp
   for (const r of pending.docs) {
     const customer = (await db.collection('customers').doc(r.id).get()).data() as Customer | undefined;
     const at = new Date().toISOString();
-    if (!customer || !marketingEligibility(customer, { suppressed: await isSuppressed(db, customer.id) }).eligible) {
+    if (!customer || !topicEligibility(customer, 'offers', { suppressed: await isSuppressed(db, customer.id) }).eligible) {
       await r.ref.update({ status: 'skipped_opted_out', updatedAt: at });
       skipped++;
       continue;

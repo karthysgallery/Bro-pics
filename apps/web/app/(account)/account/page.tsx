@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { WhatsAppPreferences } from '../../../components/account/WhatsAppPreferences';
 import { getFirestore, collection, doc, getDoc, query, where, orderBy, getDocs } from 'firebase/firestore';
 import { isOrderInProgress, type Order, type Product, type User as BroPicsUser } from '@bro-pics/shared';
 import { SignedOutNotice } from '../../../components/account/SignedOutNotice';
@@ -241,6 +242,10 @@ export default function AccountPage() {
             </Link>
           </div>
         </div>
+      </div>
+
+      <div className="mt-8">
+        <WhatsAppPreferences />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 my-8">

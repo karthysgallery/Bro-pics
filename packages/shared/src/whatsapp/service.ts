@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import type { Customer, Invoice, WhatsAppCategory, WhatsAppMessage } from '../schemas/billing';
-import { isSuppressed, marketingEligibility } from './consent';
+import { isSuppressed, topicEligibility } from './consent';
 
 /**
  * ONE WhatsApp Business integration for the whole shop, with three
@@ -255,7 +255,8 @@ export function createWhatsAppService(deps: WhatsAppServiceDeps) {
 
     /** Marketing: refused unless the customer has a recorded marketing opt-in (and no later opt-out). */
     async sendMarketingMessage(input: { customer: Customer; campaignId: string; template: string; bodyParams: string[] }): Promise<SendOutcome> {
-      const eligible = marketingEligibility(input.customer, { suppressed: await isSuppressed(db, input.customer.id) });
+      // Campaign messages are offers: refused if the customer switched offers off.
+      const eligible = topicEligibility(input.customer, 'offers', { suppressed: await isSuppressed(db, input.customer.id) });
       if (!eligible.eligible) return { status: 'skipped', reason: eligible.reason === 'not_opted_in' ? 'No marketing opt-in.' : `Not eligible for marketing (${eligible.reason}).` };
       return send({
         category: 'marketing',

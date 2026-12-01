@@ -23,6 +23,31 @@ export function marketingEligibility(c: Pick<Customer, 'phone' | 'consent'>, opt
   return { eligible: true };
 }
 
+/** Kinds of promotional message a customer can switch on or off separately (all need the marketing permission). */
+export const MARKETING_TOPICS = ['offers', 'recommendations', 'cart_recovery'] as const;
+export type MarketingTopic = (typeof MARKETING_TOPICS)[number];
+
+export const MARKETING_TOPIC_LABELS: Record<MarketingTopic, string> = {
+  offers: 'Offers and discounts',
+  recommendations: 'New frames and suggestions for you',
+  cart_recovery: 'Reminders about items left in your cart',
+};
+
+/** Marketing permission AND this topic not switched off by the customer. */
+export function topicEligibility(
+  c: Pick<Customer, 'phone' | 'consent'>,
+  topic: MarketingTopic,
+  opts: { suppressed: boolean }
+): { eligible: true } | { eligible: false; reason: MarketingBlock } {
+  const base = marketingEligibility(c, opts);
+  if (!base.eligible) return base;
+  if (c.consent.topics?.[topic]?.status === 'opted_out') return { eligible: false, reason: 'opted_out' };
+  return { eligible: true };
+}
+
+const allTopics = (status: 'opted_in' | 'opted_out', at: string, source: string, evidence?: string) =>
+  Object.fromEntries(MARKETING_TOPICS.map((t) => [t, { status, at, source, ...(evidence && { evidence }) }]));
+
 export function transactionalEligibility(c: Pick<Customer, 'phone' | 'consent'> | null): boolean {
   if (!c) return true;
   return /^\+\d{8,15}$/.test(c.phone) && c.consent.transactional.status !== 'opted_out';
@@ -50,7 +75,8 @@ export async function recordMarketingOptOut(db: Firestore, input: { phone: strin
   const snap = await ref.get();
   const marketing = { status: 'opted_out' as const, at: input.nowIso, source: input.source };
   const batch = db.batch();
-  if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, updatedAt: input.nowIso });
+  const topics = allTopics('opted_out', input.nowIso, input.source);
+  if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, 'consent.topics': topics, updatedAt: input.nowIso });
   else {
     batch.set(ref, {
       id,
@@ -60,7 +86,7 @@ export async function recordMarketingOptOut(db: Firestore, input: { phone: strin
       userId: null,
       source: 'admin',
       stats: { onlineOrders: 0, posPurchases: 0, totalSpent: 0, lastPurchaseAt: null },
-      consent: { transactional: { status: 'unknown', at: null, source: null }, marketing },
+      consent: { transactional: { status: 'unknown', at: null, source: null }, marketing, topics },
       createdAt: input.nowIso,
       updatedAt: input.nowIso,
     });
@@ -73,13 +99,18 @@ export async function recordMarketingOptOut(db: Firestore, input: { phone: strin
  * An opt-in the customer made themselves (for example replying START). The reply itself is the evidence. Lifts the
  * suppression, because the person who asked to stop is the person asking to start again.
  */
-export async function recordCustomerOptIn(db: Firestore, input: { phone: string; source: string; evidence: string; nowIso: string }): Promise<void> {
+export async function recordCustomerOptIn(
+  db: Firestore,
+  input: { phone: string; source: string; evidence: string; nowIso: string; /** Topics this opt-in covers (default: all). */ topics?: readonly MarketingTopic[] }
+): Promise<void> {
   const id = customerIdForPhone(input.phone);
   const ref = db.collection('customers').doc(id);
   const snap = await ref.get();
   const marketing = { status: 'opted_in' as const, at: input.nowIso, source: input.source, evidence: input.evidence };
+  const covered = input.topics ?? MARKETING_TOPICS;
+  const topicFields = Object.fromEntries(covered.map((t) => [`consent.topics.${t}`, { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence }]));
   const batch = db.batch();
-  if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, updatedAt: input.nowIso });
+  if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, ...topicFields, updatedAt: input.nowIso });
   else {
     batch.set(ref, {
       id,
@@ -89,11 +120,49 @@ export async function recordCustomerOptIn(db: Firestore, input: { phone: string;
       userId: null,
       source: 'admin',
       stats: { onlineOrders: 0, posPurchases: 0, totalSpent: 0, lastPurchaseAt: null },
-      consent: { transactional: { status: 'unknown', at: null, source: null }, marketing },
+      consent: {
+        transactional: { status: 'unknown', at: null, source: null },
+        marketing,
+        topics: Object.fromEntries(covered.map((t) => [t, { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence }])),
+      },
       createdAt: input.nowIso,
       updatedAt: input.nowIso,
     });
   }
   batch.delete(db.collection(SUPPRESSIONS).doc(id));
   await batch.commit();
+}
+
+/**
+ * The customer switches ONE topic off (or back on) from their account. Switching a topic off never touches the other
+ * topics or order updates. Switching one on records the marketing permission too (the customer's own action is the
+ * evidence) and leaves every topic they did not choose off.
+ */
+export async function recordTopicChoice(
+  db: Firestore,
+  input: { phone: string; topic: MarketingTopic; optIn: boolean; source: string; evidence: string; nowIso: string }
+): Promise<{ ok: true }> {
+  const id = customerIdForPhone(input.phone);
+  if (!input.optIn) {
+    const ref = db.collection('customers').doc(id);
+    const snap = await ref.get();
+    const entry = { status: 'opted_out' as const, at: input.nowIso, source: input.source };
+    if (snap.exists) await ref.update({ [`consent.topics.${input.topic}`]: entry, updatedAt: input.nowIso });
+    // No customer record: nothing promotional can be sent anyway (no marketing permission), so nothing to store.
+    return { ok: true };
+  }
+  // The signed-in customer's own choice (verified WhatsApp number) is as clear a request as replying START, so it
+  // lifts an earlier opt-out for this one topic; the other topics stay off.
+  const ref = db.collection('customers').doc(id);
+  const before = (await ref.get()).data() as Pick<Customer, 'consent'> | undefined;
+  const hadPermission = before?.consent?.marketing?.status === 'opted_in';
+  await recordCustomerOptIn(db, { phone: input.phone, source: input.source, evidence: input.evidence, nowIso: input.nowIso, topics: [input.topic] });
+  // Saying yes to ONE topic is not a yes to the others: topics the customer never chose stay off.
+  if (!hadPermission) {
+    const others = MARKETING_TOPICS.filter((t) => t !== input.topic && !before?.consent?.topics?.[t]);
+    if (others.length) {
+      await ref.update(Object.fromEntries(others.map((t) => [`consent.topics.${t}`, { status: 'opted_out', at: input.nowIso, source: 'not_chosen' }])));
+    }
+  }
+  return { ok: true };
 }

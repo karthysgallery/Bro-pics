@@ -349,6 +349,8 @@ async function consentFor(db: Firestore, phone: string | null): Promise<PreSendF
   const [cust, sup] = await Promise.all([db.collection('customers').doc(id).get(), db.collection(SUPPRESSIONS).doc(id).get()]);
   const c = cust.data() as Customer | undefined;
   if (c?.consent?.marketing?.status === 'opted_out') return 'opted_out';
+  // The customer switched cart reminders off in their account (other promotions may still be on).
+  if (c?.consent?.topics?.cart_recovery?.status === 'opted_out') return 'opted_out';
   if (sup.exists) return 'suppressed';
   return c?.consent?.marketing?.status === 'opted_in' ? 'opted_in' : 'not_opted_in';
 }
@@ -579,7 +581,8 @@ async function sendStep(deps: SweepDeps, record: CartRecovery, step: number, seg
           const s = await tx.get(ref);
           const r = s.data() as CartRecovery | undefined;
           if (!r?.active || r.stepsDone !== step) return;
-          tx.update(ref, { stepsDone: step - 1, nextReminderAt: new Date(Date.now() + delay * 1000).toISOString(), updatedAt: new Date().toISOString() });
+          // Backoff from the sweep's own clock (the same `now` every other decision used).
+          tx.update(ref, { stepsDone: step - 1, nextReminderAt: new Date(Date.parse(nowIso) + delay * 1000).toISOString(), updatedAt: nowIso });
         })
         .catch(() => undefined);
       return 'failed';

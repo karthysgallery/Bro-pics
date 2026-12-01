@@ -99,6 +99,11 @@ export const CustomerSchema = z.object({
     transactional: ConsentSchema,
     /** Offers and campaigns — only ever sent when opted_in. */
     marketing: ConsentSchema,
+    /**
+     * The customer's choice per kind of promotional message, under the marketing permission above.
+     * A topic marked opted_out is never sent; an absent topic follows `marketing`. STOP turns every topic off.
+     */
+    topics: z.record(z.enum(['offers', 'recommendations', 'cart_recovery']), ConsentSchema).optional(),
   }),
   createdAt: z.string(),
   updatedAt: z.string(),
