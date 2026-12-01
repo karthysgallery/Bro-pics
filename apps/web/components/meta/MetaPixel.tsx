@@ -14,8 +14,8 @@ export function MetaPixel({ pixelId }: { pixelId: string | null }) {
   const pathname = usePathname();
   const lastPath = useRef<string | null>(null);
 
-  // Staff pages are never tracked.
-  const staff = pathname?.startsWith('/admin') ?? false;
+  // Staff pages are never tracked, nor the "continue your order" link page (its address carries a private token).
+  const staff = (pathname?.startsWith('/admin') || pathname?.startsWith('/continue')) ?? false;
 
   useEffect(() => {
     if (staff) return;

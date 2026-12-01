@@ -335,7 +335,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         contents: [{ id: metaId, quantity: item.qty, item_price: rupees(item.unitPriceSnapshot) }],
         value: rupees(item.unitPriceSnapshot * item.qty),
         currency: 'INR',
-      });
+      }, `atc_${crypto.randomUUID()}`);
       if (user) await runFirestoreOp((current) => mergeOne(current, item), true);
     };
 

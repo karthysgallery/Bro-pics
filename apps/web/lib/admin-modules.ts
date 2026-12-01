@@ -32,6 +32,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     pages: [
       { label: 'Orders', href: '/admin/orders', permission: 'orders:read', icon: 'orders' },
       { label: 'Payments', href: '/admin/orders/payments', permission: 'orders:read', icon: 'billing' },
+      { label: 'Cart recovery', href: '/admin/recovery', permission: 'customers:read', icon: 'notifications' },
       { label: 'Photo checks', href: '/admin/orders/photo-validation', permission: 'orders:read', icon: 'validation' },
       { label: 'Production board', href: '/admin/production', permission: 'orders:read', icon: 'production' },
       { label: 'Quality check', href: '/admin/production/qc', permission: 'production:write', icon: 'qc' },

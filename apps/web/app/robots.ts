@@ -8,6 +8,8 @@ export const DISALLOWED_PATHS = [
   '/dashboard',
   '/checkout',
   '/cart',
+  // "Continue your order" links from WhatsApp: private, one per customer.
+  '/continue',
   '/orders',
   '/account',
   '/signin',

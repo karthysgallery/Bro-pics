@@ -20,3 +20,4 @@ export { releaseStockOnCancel, releaseUnpaidStock } from './billing/stock-releas
 export { invoiceOnPayment, creditNoteOnRefund, sendWhatsAppCampaigns } from './billing/invoices';
 export { whatsappOnOrderChange, whatsappRetryFailed } from './whatsapp/order-notifications';
 export { metaPurchaseOnPaid, metaPurchaseRetry } from './marketing/meta-purchase';
+export { recoveryOnCartWrite, recoveryOnOrderWrite, recoverySweep } from './recovery/cart-recovery';

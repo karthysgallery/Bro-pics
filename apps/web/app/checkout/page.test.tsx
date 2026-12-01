@@ -50,9 +50,10 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../../lib/firebase-client', () => ({ getFirebaseApp: vi.fn(() => ({})) }));
 
 const mockFetch = vi.fn();
-// The page looks up a delivery estimate for the selected address's PIN; it is not what these tests are about.
+// The page looks up a delivery estimate for the selected address's PIN, and the customer's WhatsApp-updates choice;
+// neither is what these tests are about.
 global.fetch = ((url: unknown, ...rest: unknown[]) =>
-  typeof url === 'string' && url.startsWith('/api/delivery-estimate')
+  typeof url === 'string' && (url.startsWith('/api/delivery-estimate') || url.startsWith('/api/account/whatsapp-updates'))
     ? Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) })
     : mockFetch(url, ...rest)) as unknown as typeof fetch;
 
