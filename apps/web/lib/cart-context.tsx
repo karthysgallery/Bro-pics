@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { productIdOfVariant, rupees, trackMeta } from './meta-pixel';
+import { mirrorMetaEvent } from './meta-server-mirror';
 import { getFirestore, doc, onSnapshot, runTransaction, type Firestore } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { mergeCartItems, type CartLine } from '@bro-pics/shared';
@@ -328,6 +329,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const addItem = async (item: CartItem) => {
       applyLocal((prev) => mergeOne(prev, item));
       const metaId = productIdOfVariant(item.variantId);
+      const atcId = `atc_${crypto.randomUUID()}`;
       trackMeta('AddToCart', {
         content_ids: [metaId],
         content_name: item.title,
@@ -335,7 +337,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         contents: [{ id: metaId, quantity: item.qty, item_price: rupees(item.unitPriceSnapshot) }],
         value: rupees(item.unitPriceSnapshot * item.qty),
         currency: 'INR',
-      }, `atc_${crypto.randomUUID()}`);
+      }, atcId);
+      // The same event, same id, through the server (Conversions API): Meta keeps one.
+      void (user ? user.getIdToken().catch(() => null) : Promise.resolve(null)).then((idToken) =>
+        mirrorMetaEvent('AddToCart', atcId, { contentIds: [metaId], valuePaise: item.unitPriceSnapshot * item.qty, numItems: item.qty, contents: [{ id: metaId, quantity: item.qty, itemPricePaise: item.unitPriceSnapshot }] }, idToken)
+      );
       if (user) await runFirestoreOp((current) => mergeOne(current, item), true);
     };
 

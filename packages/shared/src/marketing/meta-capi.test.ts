@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildPurchaseEvent, capiSkipReason, normalisePhone, sendCapiEvents, sha256, type CapiPurchaseInput } from './meta-capi';
+import { buildMirrorEvent, buildPurchaseEvent, capiSkipReason, isMirrorEventId, normalisePhone, sendCapiEvents, sha256, type CapiPurchaseInput } from './meta-capi';
 
 const base: CapiPurchaseInput = {
   order: {
@@ -74,5 +74,31 @@ describe('Meta Conversions API purchase', () => {
   it('throws on a Meta error so the caller can retry', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Invalid token' } }), { status: 400 }));
     await expect(sendCapiEvents({ pixelId: '1', accessToken: 'x', events: [], fetchImpl: fetchImpl as unknown as typeof fetch })).rejects.toThrow('Invalid token');
+  });
+});
+
+describe('browser events mirrored through the server', () => {
+  it('only the browser-made ids are accepted', () => {
+    expect(isMirrorEventId('AddToCart', 'atc_123e4567-e89b-42d3-a456-426614174000')).toBe(true);
+    expect(isMirrorEventId('AddToCart', 'checkout_123e4567-e89b-42d3-a456-426614174000')).toBe(false);
+    expect(isMirrorEventId('InitiateCheckout', 'checkout_123e4567-e89b-42d3-a456-426614174000')).toBe(true);
+    expect(isMirrorEventId('InitiateCheckout', 'purchase_order1')).toBe(false);
+    expect(isMirrorEventId('AddToCart', 'atc_../../x')).toBe(false);
+  });
+  it('keeps the Pixel event id, INR value in rupees, and only hashed personal data', () => {
+    const e = buildMirrorEvent({
+      event: 'AddToCart',
+      eventId: 'atc_123e4567-e89b-42d3-a456-426614174000',
+      eventTimeS: 1_800_000_000,
+      sourceUrl: 'https://karthysgallery.in/product/x',
+      contentIds: ['p1'],
+      contents: [{ id: 'p1', quantity: 2, itemPricePaise: 59900 }],
+      valuePaise: 119800,
+      numItems: 2,
+      hashedPhone: sha256('919000000001'),
+      fbp: 'fb.1.1700000000.123',
+    });
+    expect(e).toMatchObject({ event_name: 'AddToCart', event_id: 'atc_123e4567-e89b-42d3-a456-426614174000', action_source: 'website', custom_data: { currency: 'INR', value: 1198, contents: [{ id: 'p1', quantity: 2, item_price: 599 }] } });
+    expect(JSON.stringify(e)).not.toContain('9000000001');
   });
 });

@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CONSENT_EVENT } from '../../lib/consent';
 import { metaPixelReady, purchaseEventId, rupees, trackMeta, type MetaEventParams } from '../../lib/meta-pixel';
+import { mirrorMetaEvent } from '../../lib/meta-server-mirror';
 
 /**
  * Small components that send one Meta event when they appear. Each fires at most once per mount; if the Pixel
  * is not running yet (cookies not accepted) it waits for consent on this page.
  */
-function useFireOnce(event: string, params: MetaEventParams, eventId?: string, enabled = true) {
+function useFireOnce(event: string, params: MetaEventParams, eventId?: string, enabled = true, onFired?: () => void) {
   const fired = useRef(false);
   const key = JSON.stringify([event, params, eventId]);
   useEffect(() => {
@@ -17,6 +18,7 @@ function useFireOnce(event: string, params: MetaEventParams, eventId?: string, e
       if (fired.current || !metaPixelReady()) return;
       fired.current = true;
       trackMeta(event, params, eventId);
+      onFired?.();
     };
     // The Pixel initialises in a sibling effect; give it a tick.
     const t = setTimeout(fire, 0);
@@ -49,6 +51,8 @@ export interface MetaLine {
 
 /** The checkout page opened. */
 export function CheckoutStartEvent({ lines, totalPaise }: { lines: MetaLine[]; totalPaise: number }) {
+  // One id per checkout visit, shared by the browser Pixel and the server copy (Conversions API), so Meta counts one.
+  const [eventId] = useState(() => `checkout_${crypto.randomUUID()}`);
   useFireOnce(
     'InitiateCheckout',
     {
@@ -59,8 +63,15 @@ export function CheckoutStartEvent({ lines, totalPaise }: { lines: MetaLine[]; t
       value: rupees(totalPaise),
       currency: 'INR',
     },
-    undefined,
-    lines.length > 0
+    eventId,
+    lines.length > 0,
+    () =>
+      mirrorMetaEvent('InitiateCheckout', eventId, {
+        contentIds: [...new Set(lines.map((l) => l.productId))],
+        valuePaise: totalPaise,
+        numItems: lines.reduce((n, l) => n + l.qty, 0),
+        contents: lines.map((l) => ({ id: l.productId, quantity: l.qty, itemPricePaise: l.unitPricePaise })),
+      })
   );
   return null;
 }

@@ -92,26 +92,6 @@ export default function CheckoutPage() {
     getPaymentModeClient().then(setPaymentProvider);
   }, []);
 
-  // Meta InitiateCheckout: once per checkout visit, when the saved cart is known. The event id is per visit, so a
-  // re-render never counts twice. Sent only if the visitor allowed ad cookies (trackMeta checks), with no personal data.
-  const initiateSent = useRef(false);
-  useEffect(() => {
-    if (initiateSent.current || !cartReady || items.length === 0 || orderId) return;
-    initiateSent.current = true;
-    const ids = [...new Set(items.map((i) => productIdOfVariant(i.variantId)))];
-    trackMeta(
-      'InitiateCheckout',
-      {
-        content_ids: ids,
-        content_type: 'product_group',
-        contents: items.map((i) => ({ id: productIdOfVariant(i.variantId), quantity: i.qty, item_price: rupees(i.unitPriceSnapshot) })),
-        num_items: items.reduce((n, i) => n + i.qty, 0),
-        value: rupees(items.reduce((sum, i) => sum + i.unitPriceSnapshot * i.qty, 0)),
-        currency: 'INR',
-      },
-      `checkout_${crypto.randomUUID()}`
-    );
-  }, [cartReady, items, orderId]);
 
   // Re-quote whenever anything that affects the price changes. Debounced a little
   // so flipping options quickly doesn't fire a request per click.

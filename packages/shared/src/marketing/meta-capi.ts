@@ -126,3 +126,60 @@ export async function sendCapiEvents(opts: { pixelId: string; accessToken: strin
   if (!res.ok) throw new Error(`Meta CAPI ${res.status}: ${body.error?.message ?? 'request failed'}`);
   return body;
 }
+
+// ------------------------------------------------------------------ browser events mirrored through the server
+
+export const MIRRORED_EVENTS = ['AddToCart', 'InitiateCheckout'] as const;
+export type MirroredEvent = (typeof MIRRORED_EVENTS)[number];
+
+/** Event ids the browser makes for these events (atc_<uuid>, checkout_<uuid>): checked so nothing else is stored. */
+export function isMirrorEventId(event: MirroredEvent, id: unknown): id is string {
+  const prefix = event === 'AddToCart' ? 'atc_' : 'checkout_';
+  return typeof id === 'string' && id.startsWith(prefix) && /^[a-z]+_[0-9a-f-]{36}$/.test(id);
+}
+
+export interface MirrorEventInput {
+  event: MirroredEvent;
+  eventId: string;
+  eventTimeS: number;
+  sourceUrl: string;
+  contentIds: string[];
+  contents: Array<{ id: string; quantity: number; itemPricePaise: number }>;
+  valuePaise: number;
+  numItems: number;
+  /** Already hashed on the server (never stored raw): signed-in customer's phone and account id. */
+  hashedPhone?: string;
+  hashedExternalId?: string;
+  fbp?: string;
+  fbc?: string;
+  clientIp?: string;
+  userAgent?: string;
+}
+
+/** The Conversions API copy of a browser AddToCart / InitiateCheckout (same event_id as the Pixel's). */
+export function buildMirrorEvent(input: MirrorEventInput) {
+  return {
+    event_name: input.event,
+    event_time: input.eventTimeS,
+    event_id: input.eventId,
+    action_source: 'website',
+    event_source_url: input.sourceUrl,
+    user_data: {
+      country: [sha256('in')],
+      ...(input.hashedPhone && { ph: [input.hashedPhone] }),
+      ...(input.hashedExternalId && { external_id: [input.hashedExternalId] }),
+      ...(input.fbp && { fbp: input.fbp }),
+      ...(input.fbc && { fbc: input.fbc }),
+      ...(input.clientIp && { client_ip_address: input.clientIp }),
+      ...(input.userAgent && { client_user_agent: input.userAgent }),
+    },
+    custom_data: {
+      currency: 'INR',
+      value: Math.round(input.valuePaise) / 100,
+      content_type: 'product_group',
+      content_ids: input.contentIds,
+      contents: input.contents.map((c) => ({ id: c.id, quantity: c.quantity, item_price: Math.round(c.itemPricePaise) / 100 })),
+      num_items: input.numItems,
+    },
+  };
+}
