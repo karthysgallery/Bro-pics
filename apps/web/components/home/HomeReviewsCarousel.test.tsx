@@ -11,13 +11,11 @@ function review(overrides: Partial<HomepageReview> = {}): HomepageReview {
   return {
     id: 'r1',
     productId: 'p1',
-    userId: 'u1',
     rating: 5,
     title: 'Lovely',
     body: 'Arrived well packed.',
     media: [],
     isVerified: true,
-    status: 'approved',
     createdAt: new Date(),
     productSlug: 'classic',
     ...overrides,

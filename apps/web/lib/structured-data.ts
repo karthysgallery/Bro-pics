@@ -1,4 +1,4 @@
-import type { Product, ProductMedia, Review, Variant } from '@bro-pics/shared';
+import type { Product, ProductMedia, Review, PublicReview, Variant } from '@bro-pics/shared';
 import { buildPublicMediaUrl } from './media-public-url';
 
 import { CANONICAL_ORIGIN as SITE_URL } from './seo/site';
@@ -63,9 +63,12 @@ export function resolveOgImage(ownImageUrl: string, seoSettings: { ogImagePath?:
  * review is never publicly visible and must never be publicly claimed
  * as a real customer review in structured data either).
  */
-export function buildProductReviewsJsonLd(reviews: Review[]) {
+// Public reviews (PublicReview) are approved by construction and carry no status; a full Review must say approved.
+type JsonLdReview = PublicReview & { status?: Review['status'] };
+
+export function buildProductReviewsJsonLd(reviews: JsonLdReview[]) {
   return reviews
-    .filter((review) => review.status === 'approved')
+    .filter((review) => (review.status ?? 'approved') === 'approved')
     .map((review) => ({
       '@type': 'Review',
       reviewRating: { '@type': 'Rating', ratingValue: review.rating, bestRating: 5, worstRating: 1 },
@@ -132,7 +135,7 @@ export function buildProductJsonLd(input: {
   product: Pick<Product, 'title' | 'slug' | 'shortDesc' | 'primaryImageUrl' | 'ratingAverage' | 'ratingCount' | 'seo'> & { id?: string };
   variants: JsonLdVariant[];
   media: Pick<ProductMedia, 'type' | 'url'>[];
-  reviews: Review[];
+  reviews: JsonLdReview[];
   categoryName?: string;
   shipping?: ShippingFacts;
   /** Overrides the description (the page's generated one) so the markup and the meta description agree. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import type { Product, Review, Variant } from '@bro-pics/shared';
+import type { Product, PublicReview, Variant } from '@bro-pics/shared';
 import { PictureQualityGuide } from './PictureQualityGuide';
 import { SizeChart } from './SizeChart';
 import { ShippingReturnsAccordion } from './ShippingReturnsAccordion';
@@ -29,7 +29,7 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
  * Product information as two tabs — Description (a short intro, highlights and what you get, in bullets rather than
  * paragraphs) and Reviews — with how it works, sizes, picture quality, care, FAQ and shipping folded underneath.
  */
-export function ProductTabs({ product, variants = [], reviews }: { product: Product; variants?: Variant[]; reviews?: Review[] }) {
+export function ProductTabs({ product, variants = [], reviews }: { product: Product; variants?: Variant[]; reviews?: PublicReview[] }) {
   const [tab, setTab] = useState<'description' | 'reviews'>('description');
   const sizes = [...new Set(variants.filter((v) => v.isActive !== false).map((v) => v.sizeLabel).filter(Boolean))];
   const tabs: Array<['description' | 'reviews', string]> = [

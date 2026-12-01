@@ -24,11 +24,21 @@ interface ReviewRow {
   authorName?: string;
   /** Public links to the review's photos, for the moderation screen. */
   photoUrls: string[];
+  videoUrls: string[];
+  reply?: { text: string; at: string } | null;
+  reportCount: number;
+  helpfulCount: number;
+  editedAt?: string;
 }
 
 interface RawReviewData {
   authorName?: string;
   media?: string[];
+  videos?: string[];
+  reply?: { text: string; at: string } | null;
+  reportCount?: number;
+  helpfulCount?: number;
+  editedAt?: string;
   productId: string;
   userId: string;
   orderId?: string;
@@ -115,6 +125,11 @@ export async function GET(request: Request): Promise<NextResponse> {
       moderationNote: data.moderationNote,
       authorName: data.authorName,
       photoUrls: (data.media ?? []).map((p) => buildPublicMediaUrl(p)),
+      videoUrls: (data.videos ?? []).map((p) => buildPublicMediaUrl(p)),
+      reply: data.reply ?? null,
+      reportCount: data.reportCount ?? 0,
+      helpfulCount: data.helpfulCount ?? 0,
+      ...(data.editedAt && { editedAt: data.editedAt }),
     };
   });
 

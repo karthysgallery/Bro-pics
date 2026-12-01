@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import type { Product, Review } from '@bro-pics/shared';
+import type { Product, PublicReview } from '@bro-pics/shared';
 import { ReviewForm } from './ReviewForm';
 import { RatingStars } from '../ui/RatingStars';
 import { StorageImage } from '../ui/StorageImage';
+import { ReviewActions } from './ReviewActions';
+import { useMediaUrl } from '../../lib/use-media-url';
 
 // review.createdAt arrives as a real Date in some paths and as an
 // ISO-8601 string in others (server components that route Firestore data
@@ -14,6 +16,13 @@ function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
+/** A customer's review video, from its storage path (same address lookup the review photos use). */
+function ReviewVideo({ path }: { path: string }) {
+  const url = useMediaUrl(path);
+  if (!url) return <span className="block h-48 w-32 animate-pulse rounded-xl bg-tint" />;
+  return <video src={url} controls preload="metadata" playsInline className="h-48 max-w-full rounded-xl bg-tint" aria-label="Customer's video of their frame" />;
+}
+
 /** Reviews shown at first, and added with each "Show more". */
 const PAGE = 6;
 
@@ -21,7 +30,7 @@ function formatDate(date: Date | string): string {
   return toDate(date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-export function ReviewsSection({ product, reviews }: { product: Product; reviews: Review[] }) {
+export function ReviewsSection({ product, reviews }: { product: Product; reviews: PublicReview[] }) {
   // [FE-32] "With photos" filter — real, functioning UI even though no
   // review has any `media` yet (nothing wires a review-photo upload; see
   // this component's own media-rendering below and its doc comment).
@@ -31,8 +40,9 @@ export function ReviewsSection({ product, reviews }: { product: Product; reviews
   const [withPhotosOnly, setWithPhotosOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [bigPhoto, setBigPhoto] = useState<string | null>(null);
-  const withPhotosCount = reviews.filter((r) => r.media.length > 0).length;
-  const filteredReviews = withPhotosOnly ? reviews.filter((r) => r.media.length > 0) : reviews;
+  const hasMedia = (r: PublicReview) => r.media.length > 0 || (r.videos?.length ?? 0) > 0;
+  const withPhotosCount = reviews.filter(hasMedia).length;
+  const filteredReviews = withPhotosOnly ? reviews.filter(hasMedia) : reviews;
   const sorted = [...filteredReviews].sort((a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime());
   const breakdown = [5, 4, 3, 2, 1].map((star) => ({
     star,
@@ -80,7 +90,7 @@ export function ReviewsSection({ product, reviews }: { product: Product; reviews
           {withPhotosCount > 0 && (
             <label className="flex items-center gap-2 text-sm text-ink mb-4">
               <input type="checkbox" checked={withPhotosOnly} onChange={(e) => { setWithPhotosOnly(e.target.checked); setShown(PAGE); }} />
-              With photos only ({withPhotosCount})
+              With photos or videos ({withPhotosCount})
             </label>
           )}
 
@@ -115,6 +125,20 @@ export function ReviewsSection({ product, reviews }: { product: Product; reviews
                       ))}
                     </div>
                   )}
+                  {review.videos && review.videos.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {review.videos.map((path) => (
+                        <ReviewVideo key={path} path={path} />
+                      ))}
+                    </div>
+                  )}
+                  {review.reply && (
+                    <div className="mt-3 rounded-xl bg-tint px-3 py-2 text-sm text-ink/80">
+                      <p className="text-xs font-semibold text-ink">Reply from KarthysGallery</p>
+                      <p className="mt-0.5">{review.reply.text}</p>
+                    </div>
+                  )}
+                  <ReviewActions reviewId={review.id} helpfulCount={review.helpfulCount ?? 0} />
                 </li>
               ))}
             </ul>

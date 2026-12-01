@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useAuth } from '../../lib/auth-context';
-import { REVIEW_PHOTO_MAX_BYTES, REVIEW_PHOTO_MAX_COUNT } from '../../lib/review-photos';
+import { REVIEW_PHOTO_MAX_BYTES, REVIEW_PHOTO_MAX_COUNT, REVIEW_VIDEO_MAX_BYTES, REVIEW_VIDEO_MAX_COUNT } from '../../lib/review-photos';
 
 interface PickedPhoto {
   key: string;
@@ -29,6 +29,7 @@ export function ReviewForm({ productId }: { productId: string }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [videos, setVideos] = useState<Array<{ key: string; name: string; path?: string; uploading?: boolean; error?: string }>>([]);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,7 +59,27 @@ export function ReviewForm({ productId }: { productId: string }) {
     );
   }
 
-  const uploading = photos.some((p) => p.uploading);
+  const uploading = photos.some((p) => p.uploading) || videos.some((v) => v.uploading);
+
+  const addVideo = async (file: File) => {
+    if (videos.length >= REVIEW_VIDEO_MAX_COUNT || !user) return;
+    const key = crypto.randomUUID();
+    if (file.size > REVIEW_VIDEO_MAX_BYTES) {
+      setVideos((prev) => [...prev, { key, name: file.name, error: `Too large (limit ${REVIEW_VIDEO_MAX_BYTES / (1024 * 1024)} MB). Try a shorter clip.` }]);
+      return;
+    }
+    setVideos((prev) => [...prev, { key, name: file.name, uploading: true }]);
+    try {
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/reviews/videos', { method: 'POST', headers: { Authorization: `Bearer ${idToken}` }, body: form });
+      const data = (await res.json().catch(() => ({}))) as { path?: string; error?: string };
+      setVideos((prev) => prev.map((v) => (v.key === key ? { ...v, uploading: false, ...(res.ok && data.path ? { path: data.path } : { error: data.error ?? 'Could not upload this video.' }) } : v)));
+    } catch {
+      setVideos((prev) => prev.map((v) => (v.key === key ? { ...v, uploading: false, error: 'Could not upload this video. Check your connection.' } : v)));
+    }
+  };
   const trimmedBody = body.trim();
 
   const uploadOne = async (photo: PickedPhoto) => {
@@ -111,6 +132,7 @@ export function ReviewForm({ productId }: { productId: string }) {
           title: title.trim(),
           body: trimmedBody,
           media: photos.filter((p) => p.path).map((p) => p.path),
+          videos: videos.filter((v) => v.path).map((v) => v.path),
         }),
       });
       if (response.status === 409) return setError("You've already reviewed this product. Thank you!");
@@ -206,6 +228,36 @@ export function ReviewForm({ productId }: { productId: string }) {
         </div>
       </div>
 
+      <div className="space-y-2">
+        <span className="block text-sm font-medium text-ink">
+          Video <span className="font-normal text-ink/50">(optional, up to {REVIEW_VIDEO_MAX_COUNT}, {REVIEW_VIDEO_MAX_BYTES / (1024 * 1024)} MB each)</span>
+        </span>
+        {videos.map((v) => (
+          <div key={v.key} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-xs">
+            <span className="truncate text-ink">{v.name}</span>
+            <span className={v.error ? 'text-alert' : 'text-ink/60'}>{v.uploading ? 'Uploading…' : v.error ?? 'Added'}</span>
+            <button type="button" onClick={() => setVideos((prev) => prev.filter((x) => x.key !== v.key))} aria-label="Remove video" className="text-ink/60">
+              ✕
+            </button>
+          </div>
+        ))}
+        {videos.length < REVIEW_VIDEO_MAX_COUNT && (
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-dashed border-ink/30 px-4 py-2 text-xs text-ink/70 hover:border-ink">
+            + Add a video
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void addVideo(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        )}
+      </div>
+
       {error && <p role="alert" className="text-sm text-alert">{error}</p>}
 
       <div className="flex items-center gap-3">
@@ -215,7 +267,7 @@ export function ReviewForm({ productId }: { productId: string }) {
           disabled={isSubmitting || uploading}
           className="inline-flex h-11 items-center rounded-full bg-ink px-6 text-sm font-semibold text-paper disabled:opacity-50"
         >
-          {isSubmitting ? 'Sending…' : uploading ? 'Uploading photos…' : 'Submit review'}
+          {isSubmitting ? 'Sending…' : uploading ? 'Uploading…' : 'Submit review'}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-ink/60 hover:text-ink">
           Cancel

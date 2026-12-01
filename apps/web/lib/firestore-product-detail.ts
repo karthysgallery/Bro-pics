@@ -1,7 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from './firebase-admin';
 import { serializeDoc } from './serialize-doc';
-import type { Product, Variant, ProductMedia, Review, Category, FrameTemplate, PersonalizationTemplate } from '@bro-pics/shared';
+import { toPublicReview, type Product, type Variant, type ProductMedia, type Review, type PublicReview, type Category, type FrameTemplate, type PersonalizationTemplate } from '@bro-pics/shared';
 import { getLatestPublished } from './personalization-templates';
 import { getDefaultSamplePhotos } from './catalogue/default-sample-photos';
 
@@ -9,7 +9,8 @@ export interface ProductDetail {
   product: Product;
   variants: Variant[];
   media: ProductMedia[];
-  reviews: Review[];
+  /** Approved reviews only, without account ids, order ids or staff notes. */
+  reviews: PublicReview[];
 }
 
 
@@ -43,7 +44,7 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail | nu
 
   const variants = variantsSnapshot.docs.map((doc) => serializeDoc(doc.data() as Variant));
   const media = mediaSnapshot.docs.map((doc) => serializeDoc(doc.data() as ProductMedia));
-  const reviews = reviewsSnapshot.docs.map((doc) => serializeDoc(doc.data() as Review));
+  const reviews = reviewsSnapshot.docs.map((doc) => serializeDoc(toPublicReview(doc.data() as Review)));
 
   return { product, variants, media, reviews };
 }

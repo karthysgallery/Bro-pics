@@ -34,7 +34,13 @@ export async function GET(request: Request): Promise<NextResponse> {
   const db = getFirestore(getAdminApp());
   const snapshot = await db.collection('reviews').where('userId', '==', userId).get();
   const reviews = snapshot.docs
-    .map((d) => d.data() as Review)
+    .map((d) => {
+      // Staff notes and report counts stay with staff.
+      const { moderationNote: _note, reportCount: _reports, ...mine } = d.data() as Review;
+      void _note;
+      void _reports;
+      return mine;
+    })
     .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
 
   return NextResponse.json({ reviews }, { status: 200 });

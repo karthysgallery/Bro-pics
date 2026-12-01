@@ -7,7 +7,7 @@ import { StatusChip } from '../../../components/admin/StatusChip';
 import { useToast } from '../../../components/ui/Toast';
 import { RatingStars } from '../../../components/ui/RatingStars';
 
-type ReviewStatusTab = 'pending' | 'approved' | 'rejected';
+type ReviewStatusTab = 'pending' | 'approved' | 'hidden' | 'rejected';
 
 interface AdminReview {
   id: string;
@@ -24,6 +24,119 @@ interface AdminReview {
   moderationNote?: string | null;
   authorName?: string;
   photoUrls?: string[];
+  videoUrls?: string[];
+  reply?: { text: string; at: string } | null;
+  reportCount?: number;
+  helpfulCount?: number;
+  editedAt?: string;
+}
+
+const REPORT_REASONS: Record<string, string> = {
+  offensive: 'Offensive',
+  spam: 'Spam or advert',
+  not_about_product: 'Not about the product',
+  personal_info: 'Shares personal details',
+  other: 'Other',
+};
+
+/** Reply box, reports and history for one review. */
+function ReviewExtras({ review, onReplied }: { review: AdminReview; onReplied: () => void }) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [reply, setReply] = useState(review.reply?.text ?? '');
+  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [details, setDetails] = useState<{ history: Array<{ action: string; from: string | null; to: string | null; by: string; at: string; note: string | null }>; reports: Array<{ reason: string; note: string | null; at: string }> } | null>(null);
+
+  const saveReply = async () => {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/staff/reviews/${review.id}/moderate`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reply', text: reply }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? 'Could not save the reply.');
+      showToast(reply.trim() ? 'Reply saved. Customers see it under the review.' : 'Reply removed.', 'success');
+      onReplied();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not save the reply.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async () => {
+    const next = !open;
+    setOpen(next);
+    if (next && !details && user) {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/staff/reviews/${review.id}/history`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setDetails(await res.json());
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {review.videoUrls && review.videoUrls.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {review.videoUrls.map((u) => (
+            <video key={u} src={u} controls preload="metadata" className="h-40 rounded-lg border border-line bg-field" />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-2xs text-ink/60">
+        {(review.reportCount ?? 0) > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700">Reported {review.reportCount}×</span>}
+        {(review.helpfulCount ?? 0) > 0 && <span>{review.helpfulCount} found it helpful</span>}
+        {review.editedAt && <span>Edited by the customer</span>}
+        <button type="button" onClick={toggle} className="font-semibold text-ink underline">
+          {open ? 'Hide history' : 'History and reports'}
+        </button>
+      </div>
+      {open && details && (
+        <div className="rounded-xl border border-line bg-field/40 p-3 text-2xs text-ink/70 space-y-2">
+          {details.reports.length > 0 && (
+            <ul className="space-y-0.5">
+              {details.reports.map((r, i) => (
+                <li key={i}>
+                  Report: <strong>{REPORT_REASONS[r.reason] ?? r.reason}</strong>
+                  {r.note && ` — ${r.note}`} ({new Date(r.at).toLocaleString('en-IN')})
+                </li>
+              ))}
+            </ul>
+          )}
+          {details.history.length === 0 ? (
+            <p>No changes recorded yet.</p>
+          ) : (
+            <ul className="space-y-0.5">
+              {details.history.map((h, i) => (
+                <li key={i}>
+                  {new Date(h.at).toLocaleString('en-IN')}: {h.by === 'customer' ? 'Customer edited the review' : h.action === 'reply' ? 'Staff replied' : h.action === 'reply_removed' ? 'Staff removed the reply' : `Staff: ${h.from ?? ''} → ${h.to ?? ''}`}
+                  {h.note && ` (${h.note})`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <textarea
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+          maxLength={1000}
+          rows={2}
+          placeholder="Public reply from KarthysGallery (optional)"
+          className="flex-1 rounded-xl border border-line bg-paper px-3 py-1.5 text-2xs text-ink"
+        />
+        <button type="button" disabled={saving || reply.trim() === (review.reply?.text ?? '')} onClick={saveReply} className="self-end rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
+          {saving ? 'Saving…' : review.reply && !reply.trim() ? 'Remove reply' : 'Save reply'}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function AdminReviewsPage() {
@@ -111,7 +224,7 @@ export default function AdminReviewsPage() {
   };
 
   // Moderate review action
-  const handleModerate = async (id: string, action: 'approve' | 'reject') => {
+  const handleModerate = async (id: string, action: 'approve' | 'reject' | 'hide') => {
     if (!user) return;
     setModeratingId(id);
     const note = notesMap[id]?.trim() || undefined;
@@ -132,7 +245,7 @@ export default function AdminReviewsPage() {
         throw new Error(err.error || 'Moderation failed');
       }
 
-      showToast(activeTab === 'approved' ? 'Review hidden from the shop' : activeTab === 'rejected' ? 'Review shown on the shop again' : `Review ${action === 'approve' ? 'approved' : 'rejected'}`, 'success');
+      showToast(action === 'hide' ? 'Review hidden from the shop' : action === 'approve' ? (activeTab === 'pending' ? 'Review approved' : 'Review shown on the shop again') : 'Review rejected', 'success');
       setReviews((prev) => prev.filter((r) => r.id !== id));
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error moderating review';
@@ -159,7 +272,7 @@ export default function AdminReviewsPage() {
       {/* Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="border-b border-line sm:border-b-0 flex items-center gap-1">
-          {(['pending', 'approved', 'rejected'] as ReviewStatusTab[]).map((tab) => (
+          {(['pending', 'approved', 'hidden', 'rejected'] as ReviewStatusTab[]).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -271,6 +384,8 @@ export default function AdminReviewsPage() {
                 </div>
               )}
 
+              <ReviewExtras review={rev} onReplied={fetchReviews} />
+
               {/* Moderation Controls */}
               {activeTab === 'pending' ? (
                 <div className="pt-2 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -304,14 +419,14 @@ export default function AdminReviewsPage() {
               ) : (
                 <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-2xs text-ink/50">
                   <span>
-                    Status: <strong className="capitalize text-ink">{rev.status === 'rejected' ? 'hidden / rejected' : rev.status}</strong>
+                    Status: <strong className="capitalize text-ink">{rev.status}</strong>
                     {rev.moderationNote && <span className="ml-2">Staff note: {rev.moderationNote}</span>}
                   </span>
                   <span className="flex items-center gap-2">
                     <button
                       type="button"
                       disabled={moderatingId === rev.id}
-                      onClick={() => handleModerate(rev.id, rev.status === 'approved' ? 'reject' : 'approve')}
+                      onClick={() => handleModerate(rev.id, rev.status === 'approved' ? 'hide' : 'approve')}
                       className="px-3 py-1.5 rounded-xl border border-line text-ink hover:border-ink text-xs font-semibold disabled:opacity-50"
                     >
                       {rev.status === 'approved' ? 'Hide from shop' : 'Show on shop'}

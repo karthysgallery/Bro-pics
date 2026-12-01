@@ -8,11 +8,12 @@ vi.mock('../../../../../../lib/require-permission', () => ({
 }));
 
 const mockGet = vi.fn();
+const mockHistoryAdd = vi.fn(async () => ({ id: 'h1' }));
 const mockUpdate = vi.fn();
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({
     collection: vi.fn(() => ({
-      doc: vi.fn(() => ({ get: mockGet, update: mockUpdate })),
+      doc: vi.fn(() => ({ get: mockGet, update: mockUpdate, collection: () => ({ add: mockHistoryAdd }) })),
     })),
   }),
 }));
@@ -125,5 +126,31 @@ describe('POST /api/staff/reviews/[id]/moderate', () => {
         details: { fromStatus: 'pending', toStatus: 'approved' },
       })
     );
+  });
+
+  it('hides a published review (kept, can be shown again) and records the change in its history', async () => {
+    mockGetStaffUserId.mockResolvedValue({ ok: true, uid: 'staff_1' });
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ status: 'approved' }) });
+    const res = await POST(makeRequest({ action: 'hide' }), { params: Promise.resolve({ id: 'r1' }) });
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith({ status: 'hidden' });
+    expect(mockHistoryAdd).toHaveBeenCalledWith(expect.objectContaining({ action: 'hide', from: 'approved', to: 'hidden' }));
+  });
+
+  it('refuses to hide a review that is still waiting (reject it instead)', async () => {
+    mockGetStaffUserId.mockResolvedValue({ ok: true, uid: 'staff_1' });
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ status: 'pending' }) });
+    const res = await POST(makeRequest({ action: 'hide' }), { params: Promise.resolve({ id: 'r1' }) });
+    expect(res.status).toBe(409);
+  });
+
+  it('saves and removes the shop reply', async () => {
+    mockGetStaffUserId.mockResolvedValue({ ok: true, uid: 'staff_1' });
+    mockGet.mockResolvedValue({ exists: true, data: () => ({ status: 'approved' }) });
+    const res = await POST(makeRequest({ action: 'reply', text: 'Thank you!' }), { params: Promise.resolve({ id: 'r1' }) });
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith({ reply: { text: 'Thank you!', at: expect.any(String) } });
+    await POST(makeRequest({ action: 'reply', text: '' }), { params: Promise.resolve({ id: 'r1' }) });
+    expect(mockUpdate).toHaveBeenLastCalledWith({ reply: null });
   });
 });

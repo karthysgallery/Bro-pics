@@ -44,7 +44,7 @@ describe('ReviewsSection', () => {
 
   it('[FE-32] shows no "with photos" filter when no review has a photo', () => {
     render(<ReviewsSection product={product} reviews={reviews} />);
-    expect(screen.queryByText(/With photos only/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/With photos or videos/)).not.toBeInTheDocument();
   });
 
   it('[FE-32] filters to only reviews with photos when the checkbox is checked, and shows a thumbnail', () => {
@@ -64,10 +64,10 @@ describe('ReviewsSection', () => {
       },
     ];
     render(<ReviewsSection product={product} reviews={reviewsWithPhoto} />);
-    expect(screen.getByText('With photos only (1)')).toBeInTheDocument();
+    expect(screen.getByText('With photos or videos (1)')).toBeInTheDocument();
     expect(screen.getAllByTestId('review-title')).toHaveLength(3);
 
-    fireEvent.click(screen.getByLabelText(/With photos only/));
+    fireEvent.click(screen.getByLabelText(/With photos or videos/));
     expect(screen.getAllByTestId('review-title')).toHaveLength(1);
     expect(screen.getByTestId('review-title').textContent).toBe('With a photo');
   });

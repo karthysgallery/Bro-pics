@@ -7,7 +7,7 @@ import { findVerifiedPurchase } from '../../../lib/order-lookup';
 import { checkRateLimit } from '../../../lib/rate-limit';
 import { ReviewSchema } from '@bro-pics/shared';
 import { getStorage } from 'firebase-admin/storage';
-import { validReviewPhotos } from '../../../lib/review-photos';
+import { validReviewPhotos, validReviewVideos } from '../../../lib/review-photos';
 
 export async function POST(request: Request): Promise<NextResponse> {
   const rateLimit = checkRateLimit(request, 'write');
@@ -44,6 +44,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     const found = await Promise.all(media.map((p) => bucket.file(p).exists().then(([e]) => e)));
     if (found.some((e) => !e)) return NextResponse.json({ error: 'A photo did not finish uploading. Add it again.' }, { status: 400 });
   }
+  const videos = validReviewVideos(body?.videos, userId);
+  if (!videos) return NextResponse.json({ error: 'Those videos cannot be added to a review.' }, { status: 400 });
+  if (videos.length) {
+    const bucket = getStorage(getAdminApp()).bucket();
+    const found = await Promise.all(videos.map((p) => bucket.file(p).exists().then(([e]) => e)));
+    if (found.some((e) => !e)) return NextResponse.json({ error: 'A video did not finish uploading. Add it again.' }, { status: 400 });
+  }
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return NextResponse.json({ error: 'rating must be an integer from 1 to 5' }, { status: 400 });
   }
@@ -78,6 +85,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     body: reviewBody,
     ...(authorName && { authorName }),
     media,
+    ...(videos.length && { videos }),
     isVerified: verifiedPurchase !== null,
     status: 'pending',
     createdAt: new Date(),

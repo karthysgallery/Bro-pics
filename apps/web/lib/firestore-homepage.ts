@@ -1,7 +1,7 @@
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getAdminApp } from './firebase-admin';
 import { serializeDoc } from './serialize-doc';
-import type { HomepageSection, MediaAsset, Product, ProductMedia, Review, Video, VideoKind } from '@bro-pics/shared';
+import { toPublicReview, type HomepageSection, type MediaAsset, type Product, type ProductMedia, type PublicReview, type Review, type Video, type VideoKind } from '@bro-pics/shared';
 import { buildPublicMediaUrl } from './media-public-url';
 
 function toDateOrNull(value: unknown): Date | null {
@@ -99,7 +99,7 @@ export async function getHomepageVideos(limit: number): Promise<HomepageVideo[]>
   return mediaByProduct.flat().slice(0, limit);
 }
 
-export interface HomepageReview extends Review {
+export interface HomepageReview extends PublicReview {
   productSlug: string;
 }
 
@@ -117,7 +117,7 @@ export async function getFeaturedReviews(limit: number): Promise<HomepageReview[
   const snapshot = await db.collection('reviews').where('status', '==', 'approved').get();
 
   const approved = snapshot.docs
-    .map((doc) => serializeDoc(doc.data() as Review))
+    .map((doc) => serializeDoc(toPublicReview(doc.data() as Review)))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const withPhotos = approved.filter((review) => review.media.length > 0);
   const selected = (withPhotos.length > 0 ? withPhotos : approved).slice(0, limit);
