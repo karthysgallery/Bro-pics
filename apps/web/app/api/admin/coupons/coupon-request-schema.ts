@@ -26,12 +26,20 @@ export const CreateCouponBodySchema = z
     categoryIds: z.array(z.string()).optional(),
     productIds: z.array(z.string()).optional(),
     isActive: z.boolean().default(true),
+    // Offer engine
+    name: z.string().trim().max(80).optional(),
+    description: z.string().trim().max(300).optional(),
+    segments: z.array(z.enum(['new_customer', 'returning', 'high_value', 'inactive', 'abandoned_cart'])).max(5).optional(),
+    firstOrderOnly: z.boolean().optional(),
+    autoApply: z.boolean().optional(),
+    excludedProductIds: z.array(z.string()).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine((c) => new Date(c.endsAt) > new Date(c.startsAt), { message: 'The offer must end after it starts.', path: ['endsAt'] });
 
 export type CreateCouponBody = z.infer<typeof CreateCouponBodySchema>;
 
-export const UpdateCouponBodySchema = CreateCouponBodySchema.omit({ code: true }).partial();
+export const UpdateCouponBodySchema = CreateCouponBodySchema.innerType().omit({ code: true }).partial();
 
 export type UpdateCouponBody = z.infer<typeof UpdateCouponBodySchema>;
 

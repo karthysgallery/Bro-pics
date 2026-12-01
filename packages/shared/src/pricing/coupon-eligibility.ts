@@ -23,7 +23,8 @@ export interface CouponEligibleLine {
 export function eligibleSubtotalForCoupon(allLines: CouponEligibleLine[], coupon: Coupon): number {
   // An offer product keeps its offer price: only a coupon made for that exact product can discount it.
   const named = new Set(coupon.appliesTo === 'product' ? (coupon.productIds ?? []) : []);
-  const lines = allLines.filter((line) => !line.couponsExcluded || named.has(line.productId));
+  const excludedByCoupon = new Set(coupon.excludedProductIds ?? []);
+  const lines = allLines.filter((line) => (!line.couponsExcluded || named.has(line.productId)) && !excludedByCoupon.has(line.productId));
   if (coupon.appliesTo === 'all') {
     return lines.reduce((sum, line) => sum + line.lineTotalPaise, 0);
   }

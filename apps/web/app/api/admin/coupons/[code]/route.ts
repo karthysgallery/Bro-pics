@@ -62,10 +62,20 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
       return adminApiError(400, 'invalid_request', `Unknown productId(s): ${missing.join(', ')}`);
     }
   }
+  if (body.excludedProductIds?.length) {
+    const missing = await checkIdsExist(db, 'products', body.excludedProductIds);
+    if (missing.length > 0) {
+      return adminApiError(400, 'invalid_request', `Unknown excluded product(s): ${missing.join(', ')}`);
+    }
+  }
 
   const update: Record<string, unknown> = { ...body };
   if (body.startsAt !== undefined) update.startsAt = new Date(body.startsAt);
   if (body.endsAt !== undefined) update.endsAt = new Date(body.endsAt);
+  const toDate = (v: unknown) => (v instanceof Date ? v : v && typeof (v as { toDate?: () => Date }).toDate === 'function' ? (v as { toDate: () => Date }).toDate() : null);
+  const start = toDate(update.startsAt ?? current.startsAt);
+  const end = toDate(update.endsAt ?? current.endsAt);
+  if (start && end && end <= start) return adminApiError(400, 'invalid_request', 'The offer must end after it starts.');
   await ref.update(update);
 
   await writeAuditLog(db, {

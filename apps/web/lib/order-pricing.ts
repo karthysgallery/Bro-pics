@@ -1,11 +1,12 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { calculateCouponDiscount, glitterOffer, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
+import { calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
 import { firestoreComboDeps } from './firestore-combos';
-import { findCouponByCode } from './coupon-lookup';
+import { findCouponByCode, listAutoApplyCoupons } from './coupon-lookup';
+import { loadCustomerOfferFacts } from './customer-offer-facts';
 import { computeEligibleSubtotal } from './coupon-eligibility';
 import {
   priceCartLines,
@@ -17,7 +18,16 @@ import {
 
 export type CouponOutcome =
   | { requested: false }
-  | { requested: true; applied: true; code: string; freeShipping: boolean }
+  | {
+      requested: true;
+      applied: true;
+      code: string;
+      freeShipping: boolean;
+      /** Applied automatically (no code typed): its customer-facing name and real end time. */
+      auto?: true;
+      name?: string;
+      endsAt?: string;
+    }
   | { requested: true; applied: false; reason: string };
 
 export interface TaxLine {
@@ -183,7 +193,12 @@ export async function computeOrderPricing(
           if (seenCombos.has(line.combo.instanceId)) return;
           seenCombos.add(line.combo.instanceId);
           const combo = combos.find((c) => c.instanceId === line.combo?.instanceId);
-          units.push({ key: `combo:${line.combo.instanceId}`, productId: null, categoryIds: [], comboId: combo?.comboId ?? null, freeShipping: false });
+          const memberProductIds = [...new Set((combo?.frames ?? []).map((f) => f.productId))];
+          const memberCategoryIds = memberProductIds.flatMap((id) => {
+            const cat = products.get(id)?.categoryId;
+            return cat ? [cat, ...(parents.get(cat) ?? [])] : [];
+          });
+          units.push({ key: `combo:${line.combo.instanceId}`, productId: null, categoryIds: [], comboId: combo?.comboId ?? null, freeShipping: false, memberProductIds, memberCategoryIds });
           return;
         }
         const product = products.get(line.productId);
@@ -225,43 +240,75 @@ export async function computeOrderPricing(
   let discount = 0;
   let coupon: CouponOutcome = { requested: false };
 
+  // Customer facts (paid orders across every account with the same verified number) are read once, only when an
+  // offer needs them. Segment thresholds are the admin's.
+  let factsPromise: Promise<CustomerOfferFacts | null> | null = null;
+  const customerFacts = () => (factsPromise ??= loadCustomerOfferFacts(db, userId));
+  let segmentSettingsPromise: Promise<OfferSegmentSettings> | null = null;
+  const segmentSettings = () =>
+    (segmentSettingsPromise ??= (async () => {
+      try {
+        const snap = await db.collection('offerConfig').doc('segments').get();
+        return parseOfferSegmentSettings(snap?.exists ? snap.data() : null);
+      } catch {
+        return parseOfferSegmentSettings(null); // defaults: ₹3,000 for high value, 90 days for inactive
+      }
+    })());
+
+  // A combo is already priced as an offer: coupons only touch it if the combo allows them.
+  const couponsAllowed = new Map(combos.map((c) => [c.instanceId, c.couponsAllowed]));
+  const couponLines = priced.filter((line) => !line.combo || couponsAllowed.get(line.combo.instanceId) === true);
+  const now = new Date();
+
+  /** Everything one coupon would do to this order, or why it cannot be used. */
+  const tryCoupon = async (found: Coupon): Promise<{ ok: true; discount: number; freeShipping: boolean } | { ok: false; reason: string }> => {
+    if (couponNeedsCustomerFacts(found)) {
+      const eligible = checkCustomerEligibility(found, await customerFacts(), await segmentSettings(), now);
+      if (!eligible.ok) return { ok: false, reason: eligible.reason };
+    }
+    const eligibleSubtotal = await computeEligibleSubtotal(db, couponLines, found);
+    const result = calculateCouponDiscount(eligibleSubtotal, found, now, userId);
+    if (!result.valid) return { ok: false, reason: result.reason ?? 'invalid' };
+    const freeShipping = found.type === 'free_ship';
+    if (!freeShipping && result.discountPaise === 0) return { ok: false, reason: 'nothing_eligible' };
+    return { ok: true, discount: result.discountPaise, freeShipping };
+  };
+  const applyOutcome = (found: Coupon, r: { discount: number; freeShipping: boolean }, auto: boolean) => {
+    discount = r.discount;
+    // A free-shipping coupon only waives a charge that was actually worked out; it never hides a missing one.
+    if (r.freeShipping && shippingFailure === null && shipping > 0) {
+      shipping = 0;
+      shippingBasis = 'coupon_waived';
+    }
+    coupon = {
+      requested: true,
+      applied: true,
+      code: found.code,
+      freeShipping: r.freeShipping,
+      ...(auto && { auto: true as const, name: found.name ?? found.code, endsAt: found.endsAt.toISOString() }),
+    };
+  };
+
   if (couponCode) {
     const found = await findCouponByCode(db, couponCode);
     if (!found) {
       coupon = { requested: true, applied: false, reason: 'unknown_coupon' };
     } else {
-      let perUserOk = true;
-      if (found.perUserLimit) {
-        const usedSnapshot = await db
-          .collection('orders')
-          .where('userId', '==', userId)
-          .where('couponId', '==', found.code)
-          .where('paymentStatus', '==', 'paid')
-          .get();
-        perUserOk = usedSnapshot.size < found.perUserLimit;
-      }
-      if (!perUserOk) {
-        coupon = { requested: true, applied: false, reason: 'per_user_limit_reached' };
-      } else {
-        // A combo is already priced as an offer: coupons only touch it if the combo allows them.
-        const couponsAllowed = new Map(combos.map((c) => [c.instanceId, c.couponsAllowed]));
-        const eligibleLines = priced.filter((line) => !line.combo || couponsAllowed.get(line.combo.instanceId) === true);
-        const eligibleSubtotal = await computeEligibleSubtotal(db, eligibleLines, found);
-        const result = calculateCouponDiscount(eligibleSubtotal, found, new Date(), userId);
-        if (result.valid) {
-          discount = result.discountPaise;
-          const freeShipping = found.type === 'free_ship';
-          // A free-shipping coupon only waives a charge that was actually worked out; it never hides a missing one.
-          if (freeShipping && shippingFailure === null && shipping > 0) {
-            shipping = 0;
-            shippingBasis = 'coupon_waived';
-          }
-          coupon = { requested: true, applied: true, code: found.code, freeShipping };
-        } else {
-          coupon = { requested: true, applied: false, reason: result.reason ?? 'invalid' };
-        }
-      }
+      const r = await tryCoupon(found);
+      if (r.ok) applyOutcome(found, r, false);
+      else coupon = { requested: true, applied: false, reason: r.reason };
     }
+  } else if (couponLines.length > 0) {
+    // Automatic offers: the one that saves the customer the most, worked out here so the order charges exactly it.
+    const autos = await listAutoApplyCoupons(db);
+    let best: { found: Coupon; r: { discount: number; freeShipping: boolean }; saving: number } | null = null;
+    for (const found of autos) {
+      const r = await tryCoupon(found);
+      if (!r.ok) continue;
+      const saving = r.discount + (r.freeShipping && shippingFailure === null ? shipping : 0);
+      if (saving > 0 && (!best || saving > best.saving)) best = { found, r, saving };
+    }
+    if (best) applyOutcome(best.found, best.r, true);
   }
 
   const total = subtotal - discount + shipping;

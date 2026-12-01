@@ -59,3 +59,14 @@ export async function listAllCoupons(db: Firestore): Promise<Coupon[]> {
   const snapshot = await db.collection('coupons').get();
   return snapshot.docs.map(parseCouponDoc).filter((c): c is Coupon => c !== null);
 }
+
+/**
+ * Offers that apply themselves at checkout (no code typed): active, inside their dates, not limited to one named
+ * customer. Eligibility for THIS customer (first order, groups, limits, minimum order) is checked by the pricing code.
+ */
+export async function listAutoApplyCoupons(db: Firestore, now: Date = new Date()): Promise<Coupon[]> {
+  const snapshot = await db.collection('coupons').where('autoApply', '==', true).get();
+  return snapshot.docs
+    .map(parseCouponDoc)
+    .filter((c): c is Coupon => c !== null && c.isActive !== false && !c.assignedUserId && c.startsAt <= now && c.endsAt >= now);
+}

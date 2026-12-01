@@ -38,7 +38,13 @@ vi.mock('../../../../lib/firestore-combos', () => ({ firestoreComboDeps: () => m
 const mockFindCouponByCode = vi.fn();
 vi.mock('../../../../lib/coupon-lookup', () => ({
   findCouponByCode: (...args: unknown[]) => mockFindCouponByCode(...args),
+  listAutoApplyCoupons: async () => [],
 }));
+const mockCouponUses = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../../../../lib/customer-offer-facts', () => ({
+  loadCustomerOfferFacts: async () => ({ hasVerifiedPhone: true, paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: () => mockCouponUses.count }),
+}));
+
 
 // Mock the Admin SDK Firestore surface this route needs: reading carts/{uid}
 // and users/{uid}/addresses/{addressId}, running one transaction (order
@@ -576,8 +582,9 @@ describe('POST /api/checkout/create-order', () => {
         code: 'ONCE', type: 'percent', value: 10, appliesTo: 'all', usedCount: 0, perUserLimit: 1,
         startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01'),
       });
-      mockPerUserLimitWhereGet.mockResolvedValueOnce({ size: 1 });
+      mockCouponUses.count = 1;
       const response = await POST(makeRequest({ addressId: 'addr_1', couponCode: 'ONCE' }));
+      mockCouponUses.count = 0;
       expect(response.status).toBe(409);
       expect((await response.json()).reason).toBe('per_user_limit_reached');
     });
@@ -603,7 +610,7 @@ describe('POST /api/checkout/create-order', () => {
       // The mock's paymentStatus-filtered query returns 0 — proving the
       // check is scoped to paid orders, not every order this coupon code
       // has ever appeared on for this user.
-      mockPerUserLimitWhereGet.mockResolvedValueOnce({ size: 0 });
+      mockCouponUses.count = 0;
 
       const response = await POST(makeRequest({ addressId: 'addr_1', couponCode: 'ONECOUP' }));
       const orderArg = mockBatchCreate.mock.calls[0]?.[1];
@@ -627,7 +634,7 @@ describe('POST /api/checkout/create-order', () => {
         expect(orderArg?.discount).toBe(200); // 10% of the full 2000 subtotal — the whole cart is eligible
       });
 
-      it('applies zero discount when the cart has no line matching a product-scoped coupon\'s productIds', async () => {
+      it('refuses a product-scoped coupon when no cart line matches its productIds', async () => {
         mockGetUserId.mockResolvedValueOnce('user_1');
         setUpValidCartAndAddress(); // cart line's productId is 'p1'
         mockFindCouponByCode.mockResolvedValueOnce({
@@ -635,9 +642,10 @@ describe('POST /api/checkout/create-order', () => {
           startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01'),
         });
         const response = await POST(makeRequest({ addressId: 'addr_1', couponCode: 'OTHERPRODUCT' }));
-        expect(response.status).toBe(200);
-        const orderArg = mockBatchCreate.mock.calls[0]?.[1];
-        expect(orderArg?.discount).toBe(0);
+        // Refused with a clear reason (never recorded on an order where it saved nothing, which would use it up).
+        expect(response.status).toBe(409);
+        expect((await response.json()).reason).toBe('nothing_eligible');
+        expect(mockBatchCreate).not.toHaveBeenCalled();
       });
 
       it('applies the discount when the cart\'s product resolves to a category in a category-scoped coupon\'s categoryIds', async () => {
@@ -654,7 +662,7 @@ describe('POST /api/checkout/create-order', () => {
         expect(orderArg?.discount).toBe(200);
       });
 
-      it('applies zero discount when the cart\'s product resolves to a category NOT in a category-scoped coupon\'s categoryIds', async () => {
+      it('refuses a category-scoped coupon when the cart\'s product is in a category NOT in its categoryIds', async () => {
         mockGetUserId.mockResolvedValueOnce('user_1');
         setUpValidCartAndAddress();
         mockProductDocGet.mockResolvedValue({ exists: true, id: 'p1', data: () => ({ categoryId: 'c_unrelated' }) });
@@ -663,9 +671,8 @@ describe('POST /api/checkout/create-order', () => {
           startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01'),
         });
         const response = await POST(makeRequest({ addressId: 'addr_1', couponCode: 'CAT1' }));
-        expect(response.status).toBe(200);
-        const orderArg = mockBatchCreate.mock.calls[0]?.[1];
-        expect(orderArg?.discount).toBe(0);
+        expect(response.status).toBe(409);
+        expect((await response.json()).reason).toBe('nothing_eligible');
       });
     });
 

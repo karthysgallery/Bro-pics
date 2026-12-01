@@ -5,7 +5,10 @@ vi.mock('server-only', () => ({}));
 const mockFindVariantById = vi.fn();
 vi.mock('./variant-lookup', () => ({ findVariantById: (...a: unknown[]) => mockFindVariantById(...a) }));
 const mockFindCouponByCode = vi.fn();
-vi.mock('./coupon-lookup', () => ({ findCouponByCode: (...a: unknown[]) => mockFindCouponByCode(...a) }));
+const mockAutoCoupons = vi.fn(async () => [] as unknown[]);
+vi.mock('./coupon-lookup', () => ({ findCouponByCode: (...a: unknown[]) => mockFindCouponByCode(...a), listAutoApplyCoupons: () => mockAutoCoupons() }));
+const mockFacts = vi.fn(async () => ({ hasVerifiedPhone: true, paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null as Date | null, hasAbandonedCart: false, usesOf: (_code: string) => 0 }) as unknown);
+vi.mock('./customer-offer-facts', () => ({ loadCustomerOfferFacts: () => mockFacts() }));
 const mockShipping = vi.fn();
 const mockGst = vi.fn();
 vi.mock('./firestore-settings', () => ({ getShippingSettings: () => mockShipping(), getGstSettings: () => mockGst() }));
@@ -110,12 +113,54 @@ describe('computeOrderPricing', () => {
 
   it('counts only PAID prior uses toward the per-user limit', async () => {
     mockFindCouponByCode.mockResolvedValue({ code: 'ONCE', type: 'percent', value: 10, appliesTo: 'all', usedCount: 0, perUserLimit: 1, startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01') });
-    mockPaidUses.mockReturnValue({ size: 0 });
     expect((await run({ couponCode: 'ONCE' })).coupon).toMatchObject({ applied: true });
-    expect(ordersQuery.where).toHaveBeenCalledWith('paymentStatus', '==', 'paid');
-
-    mockPaidUses.mockReturnValue({ size: 1 });
+    // One paid use on ANY account with the same WhatsApp number uses it up.
+    mockFacts.mockResolvedValueOnce({ hasVerifiedPhone: true, paidOrderCount: 1, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: (code: string) => (code === 'ONCE' ? 1 : 0) });
     expect((await run({ couponCode: 'ONCE' })).coupon).toEqual({ requested: true, applied: false, reason: 'per_user_limit_reached' });
+  });
+
+  describe('offer engine', () => {
+    const live = { startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01'), usedCount: 0, appliesTo: 'all' };
+    const facts = (over: Record<string, unknown> = {}) => ({ hasVerifiedPhone: true, paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: () => 0, ...over });
+
+    it('first-order offer: a new number gets it; a number with a paid order (any account) does not; no number cannot', async () => {
+      mockFindCouponByCode.mockResolvedValue({ code: 'FIRST10', type: 'percent', value: 10, firstOrderOnly: true, ...live });
+      expect((await run({ couponCode: 'FIRST10' })).discount).toBe(20000);
+      mockFacts.mockResolvedValueOnce(facts({ paidOrderCount: 1 }));
+      expect((await run({ couponCode: 'FIRST10' })).coupon).toMatchObject({ applied: false, reason: 'first_order_only' });
+      mockFacts.mockResolvedValueOnce(null);
+      expect((await run({ couponCode: 'FIRST10' })).coupon).toMatchObject({ applied: false, reason: 'phone_required' });
+    });
+
+    it('customer groups: a returning-customer offer is refused to a new customer', async () => {
+      mockFindCouponByCode.mockResolvedValue({ code: 'LOYAL', type: 'flat', value: 5000, segments: ['returning'], ...live });
+      expect((await run({ couponCode: 'LOYAL' })).coupon).toMatchObject({ applied: false, reason: 'not_for_you' });
+      mockFacts.mockResolvedValueOnce(facts({ paidOrderCount: 2, totalSpentPaise: 100000 }));
+      expect((await run({ couponCode: 'LOYAL' })).discount).toBe(5000);
+    });
+
+    it('automatic offers: the best eligible one is applied without a code, with its real end time; ineligible ones are skipped', async () => {
+      mockAutoCoupons.mockResolvedValue([
+        { code: 'AUTO5', name: 'Festive 5%', type: 'percent', value: 5, autoApply: true, ...live },
+        { code: 'AUTO15', name: 'First order 15%', type: 'percent', value: 15, autoApply: true, firstOrderOnly: true, ...live },
+      ]);
+      const r = await run();
+      expect(r.discount).toBe(30000);
+      expect(r.coupon).toEqual({ requested: true, applied: true, code: 'AUTO15', freeShipping: false, auto: true, name: 'First order 15%', endsAt: '2030-01-01T00:00:00.000Z' });
+      mockFacts.mockResolvedValueOnce(facts({ paidOrderCount: 3 }));
+      expect((await run()).coupon).toMatchObject({ code: 'AUTO5', auto: true });
+      mockAutoCoupons.mockResolvedValue([]);
+    });
+
+    it('a coupon that saves nothing on this cart is refused, not recorded', async () => {
+      mockFindCouponByCode.mockResolvedValue({ code: 'OTHER', type: 'percent', value: 10, ...live, appliesTo: 'product', productIds: ['nope'] });
+      expect((await run({ couponCode: 'OTHER' })).coupon).toMatchObject({ applied: false, reason: 'nothing_eligible' });
+    });
+
+    it('excluded products are never discounted', async () => {
+      mockFindCouponByCode.mockResolvedValue({ code: 'ALLBUT', type: 'percent', value: 10, excludedProductIds: ['p1'], ...live });
+      expect((await run({ couponCode: 'ALLBUT' })).coupon).toMatchObject({ applied: false, reason: 'nothing_eligible' });
+    });
   });
 
   it('reports an unknown coupon without touching the totals', async () => {

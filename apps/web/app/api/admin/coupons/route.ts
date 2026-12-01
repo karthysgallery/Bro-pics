@@ -52,6 +52,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       return adminApiError(400, 'invalid_request', `Unknown productId(s): ${missing.join(', ')}`);
     }
   }
+  if (body.excludedProductIds?.length) {
+    const missing = await checkIdsExist(db, 'products', body.excludedProductIds);
+    if (missing.length > 0) {
+      return adminApiError(400, 'invalid_request', `Unknown excluded product(s): ${missing.join(', ')}`);
+    }
+  }
 
   // Coupon codes are their own Firestore doc id (coupons/{code}), same
   // normalization lib/coupon-lookup.ts's findCouponByCode already uses —

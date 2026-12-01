@@ -18,7 +18,7 @@ export interface CheckoutQuote {
   taxLines: Array<{ rate: number; amount: number }>;
   coupon:
     | { requested: false }
-    | { requested: true; applied: true; code: string; freeShipping: boolean }
+    | { requested: true; applied: true; code: string; freeShipping: boolean; auto?: true; name?: string; endsAt?: string }
     | { requested: true; applied: false; reason: string };
 }
 

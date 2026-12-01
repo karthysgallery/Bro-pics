@@ -6,7 +6,8 @@ import { AdminDrawer } from '../../../components/admin/AdminDrawer';
 import { StatusChip } from '../../../components/admin/StatusChip';
 import { FormField } from '../../../components/admin/AdminForm';
 import { useToast } from '../../../components/ui/Toast';
-import type { Coupon } from '@bro-pics/shared';
+import { OfferGroupSettings } from '../../../components/admin/OfferGroupSettings';
+import { OFFER_SEGMENTS, OFFER_SEGMENT_LABELS, type Coupon, type OfferSegment } from '@bro-pics/shared';
 
 interface CouponFormState {
   code: string;
@@ -19,6 +20,12 @@ interface CouponFormState {
   startsAt: string;
   endsAt: string;
   isActive: boolean;
+  name: string;
+  description: string;
+  autoApply: boolean;
+  firstOrderOnly: boolean;
+  segments: OfferSegment[];
+  excludedProductIds: string[];
 }
 
 const BLANK_COUPON: CouponFormState = {
@@ -32,6 +39,12 @@ const BLANK_COUPON: CouponFormState = {
   startsAt: new Date().toISOString().slice(0, 16),
   endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
   isActive: true,
+  name: '',
+  description: '',
+  autoApply: false,
+  firstOrderOnly: false,
+  segments: [],
+  excludedProductIds: [],
 };
 
 function formatISTDate(dateVal: unknown): string {
@@ -67,6 +80,22 @@ export default function AdminCouponsPage() {
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [form, setForm] = useState<CouponFormState>(BLANK_COUPON);
   const [isSaving, setIsSaving] = useState(false);
+  const [productOptions, setProductOptions] = useState<Array<{ id: string; title: string }>>([]);
+  const [productQuery, setProductQuery] = useState('');
+
+  useEffect(() => {
+    if (!drawerOpen || !user || productOptions.length > 0) return;
+    void (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/admin/products', { headers: { Authorization: `Bearer ${token}` } });
+        const data = (await res.json().catch(() => ({}))) as { products?: Array<{ id: string; title?: string }> };
+        setProductOptions((data.products ?? []).map((p) => ({ id: p.id, title: p.title ?? p.id })).sort((a, b) => a.title.localeCompare(b.title)));
+      } catch {
+        /* the picker stays empty; saving still works */
+      }
+    })();
+  }, [drawerOpen, user, productOptions.length]);
 
   // Fetch coupons
   const fetchCoupons = async () => {
@@ -112,6 +141,12 @@ export default function AdminCouponsPage() {
       startsAt: c.startsAt ? new Date(c.startsAt).toISOString().slice(0, 16) : '',
       endsAt: c.endsAt ? new Date(c.endsAt).toISOString().slice(0, 16) : '',
       isActive: c.isActive ?? true,
+      name: c.name ?? '',
+      description: c.description ?? '',
+      autoApply: c.autoApply === true,
+      firstOrderOnly: c.firstOrderOnly === true,
+      segments: c.segments ?? [],
+      excludedProductIds: c.excludedProductIds ?? [],
     });
     setDrawerOpen(true);
   };
@@ -144,7 +179,18 @@ export default function AdminCouponsPage() {
         ...(editingCoupon?.productIds && { productIds: editingCoupon.productIds }),
         ...(editingCoupon?.categoryIds && { categoryIds: editingCoupon.categoryIds }),
         isActive: form.isActive,
+        name: form.name.trim() || undefined,
+        description: form.description.trim() || undefined,
+        autoApply: form.autoApply,
+        firstOrderOnly: form.firstOrderOnly,
+        segments: form.segments,
+        excludedProductIds: form.excludedProductIds,
       };
+      if (form.autoApply && !form.name.trim()) {
+        showToast('Give an automatic offer a name: customers see it at checkout.', 'error');
+        setIsSaving(false);
+        return;
+      }
 
       if (editingCoupon) {
         const res = await fetch(`/api/admin/coupons/${editingCoupon.code}`, {
@@ -200,7 +246,7 @@ export default function AdminCouponsPage() {
             Discount Coupons & Promotional Offers
           </h1>
           <p className="text-xs text-ink/60">
-            Create percentage or flat discount coupon codes with minimum cart thresholds, per-user redemption limits, and validity periods.
+            Create discount codes and automatic offers: percentage, flat or free delivery, with a minimum order, limits, real start and end times, first-order-only and customer groups.
           </p>
         </div>
 
@@ -212,6 +258,8 @@ export default function AdminCouponsPage() {
           + Create Coupon
         </button>
       </div>
+
+      <OfferGroupSettings />
 
       {/* Search */}
       <div className="flex items-center gap-3">
@@ -266,6 +314,11 @@ export default function AdminCouponsPage() {
                   <tr key={c.code} className="hover:bg-field/30 transition-colors">
                     <td className="p-3 font-mono font-bold text-ink">
                       {c.code}
+                      {(c.autoApply || c.firstOrderOnly || (c.segments?.length ?? 0) > 0) && (
+                        <span className="mt-1 block font-sans text-2xs font-normal text-ink/60">
+                          {[c.autoApply && 'Automatic', c.firstOrderOnly && 'First order', (c.segments?.length ?? 0) > 0 && `${c.segments!.length} group${c.segments!.length > 1 ? 's' : ''}`].filter(Boolean).join(', ')}
+                        </span>
+                      )}
                     </td>
 
                     <td className="p-3 font-bold text-emerald-700">
@@ -415,6 +468,77 @@ export default function AdminCouponsPage() {
                 className="w-full px-3 py-1.5 text-2xs rounded-xl border border-line bg-paper text-ink"
               />
             </FormField>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-line">
+            <p className="text-xs font-bold text-ink">Who can use it</p>
+            <FormField label="Offer name" hint="Shown to customers when it applies automatically">
+              <input
+                value={form.name}
+                maxLength={80}
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="e.g. Welcome offer: 10% off your first order"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
+              />
+            </FormField>
+            <FormField label="Description" hint="Optional, for your team">
+              <input
+                value={form.description}
+                maxLength={300}
+                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
+              />
+            </FormField>
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-line bg-field cursor-pointer">
+              <input type="checkbox" checked={form.autoApply} onChange={(e) => setForm((prev) => ({ ...prev, autoApply: e.target.checked }))} className="mt-0.5 rounded text-gold focus:ring-gold" />
+              <div>
+                <span className="text-xs font-bold text-ink block">Apply automatically</span>
+                <span className="text-2xs text-ink/60">Customers who qualify get it at checkout without typing the code. If several apply, the one that saves them most is used. Only one offer per order.</span>
+              </div>
+            </label>
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-line bg-field cursor-pointer">
+              <input type="checkbox" checked={form.firstOrderOnly} onChange={(e) => setForm((prev) => ({ ...prev, firstOrderOnly: e.target.checked }))} className="mt-0.5 rounded text-gold focus:ring-gold" />
+              <div>
+                <span className="text-xs font-bold text-ink block">First order only</span>
+                <span className="text-2xs text-ink/60">Only for a WhatsApp number with no paid order yet. A new account with the same number does not get it again.</span>
+              </div>
+            </label>
+            <fieldset className="space-y-1.5">
+              <legend className="text-2xs font-semibold text-ink/70">Customer groups (leave all unticked for everyone)</legend>
+              {OFFER_SEGMENTS.map((seg) => (
+                <label key={seg} className="flex items-center gap-2 text-xs text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.segments.includes(seg)}
+                    onChange={(e) => setForm((prev) => ({ ...prev, segments: e.target.checked ? [...prev.segments, seg] : prev.segments.filter((x) => x !== seg) }))}
+                  />
+                  {OFFER_SEGMENT_LABELS[seg]}
+                </label>
+              ))}
+              <p className="text-2xs text-ink/55">Groups, first-order and per-customer limits need the customer to sign in with their WhatsApp number.</p>
+            </fieldset>
+            <fieldset className="space-y-1.5">
+              <legend className="text-2xs font-semibold text-ink/70">
+                Products this coupon never discounts {form.excludedProductIds.length > 0 && `(${form.excludedProductIds.length})`}
+              </legend>
+              <input value={productQuery} onChange={(e) => setProductQuery(e.target.value)} placeholder="Search products" className="w-full px-3 py-1.5 text-2xs rounded-xl border border-line bg-paper text-ink" />
+              <div className="max-h-32 overflow-y-auto rounded-xl border border-line bg-paper p-2">
+                {productOptions
+                  .filter((p) => form.excludedProductIds.includes(p.id) || (productQuery && p.title.toLowerCase().includes(productQuery.toLowerCase())))
+                  .slice(0, 100)
+                  .map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 py-0.5 text-2xs text-ink">
+                      <input
+                        type="checkbox"
+                        checked={form.excludedProductIds.includes(p.id)}
+                        onChange={(e) => setForm((prev) => ({ ...prev, excludedProductIds: e.target.checked ? [...prev.excludedProductIds, p.id] : prev.excludedProductIds.filter((x) => x !== p.id) }))}
+                      />
+                      {p.title}
+                    </label>
+                  ))}
+                {!productQuery && form.excludedProductIds.length === 0 && <p className="text-2xs text-ink/50">Type to find a product.</p>}
+              </div>
+            </fieldset>
           </div>
 
           <label className="flex items-start gap-3 p-3 rounded-xl border border-line bg-field cursor-pointer">

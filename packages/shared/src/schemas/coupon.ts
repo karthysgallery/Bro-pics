@@ -24,6 +24,18 @@ export const CouponSchema = z.object({
   // `assignedUserId` means public (anyone can use it, existing behavior).
   isActive: z.boolean().optional(),
   assignedUserId: z.string().nullable().optional(),
+  // Offer engine (all optional: older coupons keep working unchanged).
+  /** Name and description customers see for an automatic offer. */
+  name: z.string().max(80).optional(),
+  description: z.string().max(300).optional(),
+  /** Only customers in at least one of these groups can use it. Empty/absent = everyone. */
+  segments: z.array(z.enum(['new_customer', 'returning', 'high_value', 'inactive', 'abandoned_cart'])).optional(),
+  /** Only for a customer whose WhatsApp number has no paid order yet (on any account). */
+  firstOrderOnly: z.boolean().optional(),
+  /** Applied at checkout without typing a code, when the customer qualifies (the best one wins). */
+  autoApply: z.boolean().optional(),
+  /** Products this coupon never discounts. */
+  excludedProductIds: z.array(z.string()).optional(),
 });
 
 export type Coupon = z.infer<typeof CouponSchema>;

@@ -368,7 +368,7 @@ describe('CheckoutPage coupon UI', () => {
     render(<CheckoutPage />);
     fireEvent.change(screen.getByLabelText(/coupon code/i), { target: { value: 'BIGSPEND' } });
     fireEvent.click(screen.getByRole('button', { name: /apply/i }));
-    expect(await screen.findByText(/minimum order not met/i)).toBeInTheDocument();
+    expect(await screen.findByText(/below this offer.s minimum order/i)).toBeInTheDocument();
   });
 
   it('includes couponCode in the place-order request once applied', async () => {

@@ -21,7 +21,8 @@ import { fetchCheckoutQuote, type CheckoutQuote } from '../../lib/checkout-quote
 import { getGstSettingsClient, type GstDisplaySettings } from '../../lib/gst-settings-client';
 import { loadRazorpayCheckoutScript } from '../../lib/razorpay-checkout-script';
 import { DELIVERY_METHODS } from '../../lib/checkout-calc';
-import { DEFAULT_STATE_SHIPPING, resolveShipping, shippingFailureMessage, type StateShippingSettings } from '@bro-pics/shared';
+import { COUPON_REASON_TEXT, DEFAULT_STATE_SHIPPING, resolveShipping, shippingFailureMessage, type StateShippingSettings } from '@bro-pics/shared';
+import { OfferCountdown } from '../../components/offers/OfferCountdown';
 import { getShippingSettingsClient } from '../../lib/shipping-settings-client';
 import { getOrCreateCheckoutIdempotencyKey, clearCheckoutIdempotencyKey } from '../../lib/checkout-idempotency-key';
 import { TRANSIT_DAYS_MIN, TRANSIT_DAYS_MAX } from '../../components/product/DeliveryTimeline';
@@ -47,13 +48,8 @@ declare global {
 
 type OrderStatus = { status?: string; paymentStatus?: string; orderNo?: string } | null;
 
-const COUPON_REASON_MESSAGES: Record<string, string> = {
-  below_min_order: 'Minimum order not met',
-  expired: "This coupon isn't active right now",
-  not_started: "This coupon isn't active right now",
-  usage_limit_reached: 'This coupon has reached its usage limit',
-  per_user_limit_reached: 'This coupon has reached its usage limit',
-};
+// Plain wording for every reason the server can refuse a coupon (one list, shared with the server).
+const COUPON_REASON_MESSAGES: Record<string, string> = COUPON_REASON_TEXT;
 
 export default function CheckoutPage() {
   const siteText = useSiteText();
@@ -448,6 +444,8 @@ export default function CheckoutPage() {
   // Clamped for display only in the fallback path (calculateCouponDiscount already
   // caps a discount at the subtotal server-side).
   const grandTotal = hasQuote ? quote.total : Math.max(0, totalPaise - (appliedCoupon?.discountPaise ?? 0) + localShipping);
+  // An offer the server applied by itself (no code typed): shown with its name and real end time.
+  const autoOffer = hasQuote && !appliedCoupon && quote.coupon.requested && quote.coupon.applied && quote.coupon.auto ? quote.coupon : null;
   const displayFreeShipping = hasQuote ? quote.coupon.requested && quote.coupon.applied && quote.coupon.freeShipping : Boolean(appliedCoupon?.freeShipping);
   const displayGst = hasQuote
     ? (quote.taxLines[0] ?? null)
@@ -628,6 +626,14 @@ export default function CheckoutPage() {
             {/* Coupon input */}
             <div className="my-4 pt-4 border-t border-line">
               <label htmlFor="coupon-code" className="block text-2xs text-ink/60 mb-1 font-semibold">{siteText.couponLabel}</label>
+              {!appliedCoupon && autoOffer && (
+                <div className="mb-2 rounded-xl bg-tint/60 px-3 py-2 text-xs text-ink" data-testid="auto-offer">
+                  <p>
+                    Offer applied: <strong>{autoOffer.name ?? autoOffer.code}</strong>
+                  </p>
+                  {autoOffer.endsAt && <OfferCountdown endsAt={autoOffer.endsAt} className="block text-2xs text-ink/60" />}
+                </div>
+              )}
               {appliedCoupon ? (
                 <div className="flex items-center justify-between text-xs bg-tint/60 px-3 py-2 rounded-xl">
                   <span>
@@ -686,9 +692,9 @@ export default function CheckoutPage() {
                   {shippingBlock}
                 </p>
               )}
-              {appliedCoupon && (displayDiscount > 0 || displayFreeShipping) && (
+              {(appliedCoupon || autoOffer) && (displayDiscount > 0 || displayFreeShipping) && (
                 <div className="flex justify-between text-accent font-medium">
-                  <span>Discount ({appliedCoupon.code})</span>
+                  <span>Discount ({appliedCoupon?.code ?? autoOffer?.name ?? autoOffer?.code})</span>
                   <span>
                     {displayDiscount > 0 && `-${formatPaise(displayDiscount)}`}
                     {displayDiscount > 0 && displayFreeShipping && ' + '}
