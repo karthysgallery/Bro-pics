@@ -61,6 +61,9 @@ export interface ShippingUnit {
   comboId: string | null;
   /** Product marked "free shipping" by the admin: costs nothing when no rule matches it. */
   freeShipping: boolean;
+  /** For a combo: the products (and their categories) inside it. A "cannot deliver" rule on any of them blocks the combo. */
+  memberProductIds?: string[];
+  memberCategoryIds?: string[];
 }
 
 export interface AppliedShippingRule {
@@ -103,6 +106,13 @@ function valueMatches(rule: ShippingRule, subtotal: number): boolean {
   return true;
 }
 
+/** A "cannot deliver" rule also looks inside a combo, so a product that cannot go somewhere cannot go there in a combo either. */
+function blockMatches(rule: ShippingRule, unit: ShippingUnit): boolean {
+  if (unitMatches(rule, unit)) return true;
+  if (!unit.comboId) return false;
+  return (unit.memberProductIds ?? []).some((p) => rule.productIds.includes(p)) || (unit.memberCategoryIds ?? []).some((c) => rule.categoryIds.includes(c));
+}
+
 function unitMatches(rule: ShippingRule, unit: ShippingUnit): boolean {
   if (unit.comboId) return rule.comboIds.includes(unit.comboId);
   if (rule.productIds.length > 0 && unit.productId && rule.productIds.includes(unit.productId)) return true;
@@ -143,7 +153,7 @@ export function resolveShippingRules(input: {
   const blockedOrder = orderRules.find((r) => r.blocked);
   if (blockedOrder) return { kind: 'blocked', rule: applied(blockedOrder, null) };
   for (const unit of units) {
-    const blockedItem = rules.find((r) => r.blocked && !isOrderRule(r) && unitMatches(r, unit));
+    const blockedItem = rules.find((r) => r.blocked && !isOrderRule(r) && blockMatches(r, unit));
     if (blockedItem) return { kind: 'blocked', rule: applied(blockedItem, unit.key) };
   }
 
@@ -205,6 +215,8 @@ export function parseShippingRuleConfig(raw: unknown): ShippingRuleConfig {
 }
 
 export const MAX_RULE_PINCODES = 5000;
+export const MAX_RULE_RANGES = 1000;
+export const MAX_SHIPPING_RULES = 200;
 
 /**
  * Turns pasted or CSV text into PIN codes and ranges ("620001", "620001-620030", one per line or comma separated;
@@ -249,6 +261,7 @@ export function validateShippingRuleInput(input: unknown): { ok: true; rule: Omi
   const badState = rawStates.find((s) => !normalizeStateName(s));
   if (badState !== undefined) return { ok: false, error: `"${String(badState)}" is not a state or union territory.` };
   const rawRanges = Array.isArray(d.pincodeRanges) ? d.pincodeRanges : [];
+  if (rawRanges.length > MAX_RULE_RANGES) return { ok: false, error: `A rule can hold up to ${MAX_RULE_RANGES} PIN ranges.` };
   for (const r of rawRanges) {
     const from = (r as PincodeRange)?.from;
     const to = (r as PincodeRange)?.to;

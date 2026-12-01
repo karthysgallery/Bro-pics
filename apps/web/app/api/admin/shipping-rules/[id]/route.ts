@@ -14,8 +14,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 async function guard(request: Request): Promise<{ uid: string } | NextResponse> {
   const rateLimit = checkRateLimit(request, 'staff');
   if (!rateLimit.allowed) return NextResponse.json({ error: 'Too many requests, please try again shortly' }, { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) } });
-  const permission = await requirePermission(request, 'shipping:write');
-  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Shipping write access required');
+  const permission = await requirePermission(request, 'settings:write');
+  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Settings write access required');
   return { uid: permission.uid };
 }
 

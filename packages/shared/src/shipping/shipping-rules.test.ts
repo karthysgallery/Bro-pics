@@ -89,6 +89,13 @@ describe('resolveShippingRules', () => {
     expect(resolveShippingRules({ ...base, pincode: '744101', state: 'Andaman and Nicobar Islands', units: [unit('any')], rules: orderBlock })).toMatchObject({ kind: 'blocked' });
   });
 
+  it('a "cannot deliver" rule on a product also blocks a combo containing it (charges still treat the combo as one)', () => {
+    const rules = [rule({ id: 'no-glass', productIds: ['glass'], states: ['Kerala'], blocked: true }), rule({ id: 'combo-free', comboIds: ['cA'], charge: 0 })];
+    const combo = unit('combo:1', { productId: null, comboId: 'cA', memberProductIds: ['glass', 'mdf'], memberCategoryIds: ['frames'] });
+    expect(resolveShippingRules({ ...base, pincode: '682001', state: 'Kerala', units: [combo], rules })).toMatchObject({ kind: 'blocked', rule: { id: 'no-glass' } });
+    expect(resolveShippingRules({ ...base, units: [combo], rules })).toMatchObject({ kind: 'priced', amount: 0 });
+  });
+
   it('disabled rules are ignored', () => {
     expect(resolveShippingRules({ ...base, units: [unit('p')], rules: [rule({ enabled: false, productIds: ['p'], charge: 1 })] })).toEqual({ kind: 'no_rules' });
   });
@@ -110,6 +117,7 @@ describe('admin input', () => {
     expect(validateShippingRuleInput({ name: 'x', charge: 0, states: ['Atlantis'] })).toMatchObject({ ok: false });
     expect(validateShippingRuleInput({ name: 'x', charge: 0, minOrderValue: 500, maxOrderValue: 100 })).toMatchObject({ ok: false });
     expect(validateShippingRuleInput({ name: 'x', blocked: true })).toMatchObject({ ok: true });
+    expect(validateShippingRuleInput({ name: 'x', charge: 0, pincodeRanges: Array.from({ length: 1001 }, () => ({ from: '600001', to: '600002' })) })).toMatchObject({ ok: false });
   });
   it('a saved document missing its charge is not used', () => {
     expect(parseShippingRule('a', { name: 'x', enabled: true })).toBeNull();
