@@ -103,3 +103,17 @@ export async function isComboAvailable(combo: Pick<Combo, 'items'>): Promise<boo
   const cards = await getComboItemCards(combo);
   return cards.length === combo.items.length && cards.every((c) => c.inStock);
 }
+
+/** "3 × 12x8, 5 × 6x4": how many frames of each size a combo holds, biggest size first, for combo cards. */
+export async function getComboSizeBreakdown(combo: Pick<Combo, 'items'>): Promise<Array<{ size: string; count: number }>> {
+  const parts = await loadItemParts(combo);
+  const bySize = new Map<string, { count: number; area: number }>();
+  for (const { item, variant } of parts) {
+    if (!variant) continue;
+    const size = variant.sizeLabel;
+    const prev = bySize.get(size) ?? { count: 0, area: (variant.widthIn ?? 0) * (variant.heightIn ?? 0) };
+    prev.count += item.quantity;
+    bySize.set(size, prev);
+  }
+  return [...bySize.entries()].sort((a, b) => b[1].area - a[1].area).map(([size, v]) => ({ size, count: v.count }));
+}

@@ -3,7 +3,7 @@ import Image from 'next/image';
 import type { Metadata } from 'next';
 import { comboSavings, expandComboFrames } from '@bro-pics/shared';
 import { getPublishedCombos } from '../../../lib/firestore-combos';
-import { isComboAvailable } from '../../../lib/firestore-combo-detail';
+import { getComboSizeBreakdown, isComboAvailable } from '../../../lib/firestore-combo-detail';
 import { formatPaise } from '../../../lib/format-price';
 
 export const revalidate = 60;
@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 export default async function CombosPage() {
   const combos = await getPublishedCombos().catch(() => []);
   const availability = new Map(await Promise.all(combos.map(async (c) => [c.id, await isComboAvailable(c).catch(() => true)] as const)));
+  const sizes = new Map(await Promise.all(combos.map(async (c) => [c.id, await getComboSizeBreakdown(c).catch(() => [])] as const)));
 
   return (
     <div className="mx-auto w-full max-w-shell px-4 md:px-6 py-8">
@@ -47,6 +48,15 @@ export default async function CombosPage() {
                   <div className="p-4">
                     <p className="text-2xs uppercase tracking-eyebrow text-ink/55">{frameCount} frames</p>
                     <h2 className="mt-1 font-display text-lg font-bold text-ink">{combo.name}</h2>
+                    {(sizes.get(combo.id)?.length ?? 0) > 0 && (
+                      <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Frames included">
+                        {sizes.get(combo.id)!.map((s) => (
+                          <li key={s.size} className="rounded-full bg-tint px-2.5 py-0.5 text-xs text-ink">
+                            {s.count} × {s.size}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <div className="mt-2 flex flex-wrap items-baseline gap-2">
                       <span className="text-lg font-bold text-ink">{formatPaise(combo.price)}</span>
                       {combo.mrp > combo.price && <span className="text-sm text-ink/45 line-through">{formatPaise(combo.mrp)}</span>}
