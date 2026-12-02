@@ -442,7 +442,7 @@ export function BuyBox({
           {shippingPromise}
         </p>
         <div className="pt-1 border-t border-line/60">
-          <PincodeChecker />
+          <PincodeChecker productId={product.id} />
         </div>
       </div>
 

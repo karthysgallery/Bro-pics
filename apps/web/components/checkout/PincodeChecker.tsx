@@ -7,6 +7,9 @@ interface DeliveryEstimateResponse {
   zone?: 'metro' | 'standard' | 'remote';
   estimatedDaysMin?: number;
   estimatedDaysMax?: number;
+  /** Paise for one frame of this product, when a product was given. */
+  charge?: number | null;
+  chargeVaries?: boolean;
   error?: string;
 }
 
@@ -16,6 +19,8 @@ interface PincodeCheckerProps {
   /** Checks `initialPincode` on mount/change without waiting for a click — used at checkout, where the pincode already comes from the selected address. */
   autoCheck?: boolean;
   className?: string;
+  /** On a product page: also shows that product's delivery charge to the PIN code. */
+  productId?: string;
 }
 
 /**
@@ -26,7 +31,7 @@ interface PincodeCheckerProps {
  * estimate applies, matching the coarse metro/standard/remote zones the
  * shipping-policy page already publishes.
  */
-export function PincodeChecker({ initialPincode = '', autoCheck = false, className }: PincodeCheckerProps) {
+export function PincodeChecker({ initialPincode = '', autoCheck = false, className, productId }: PincodeCheckerProps) {
   const [pincode, setPincode] = useState(initialPincode);
   const [result, setResult] = useState<DeliveryEstimateResponse | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -35,7 +40,7 @@ export function PincodeChecker({ initialPincode = '', autoCheck = false, classNa
     if (value.trim().length === 0) return;
     setIsChecking(true);
     try {
-      const response = await fetch(`/api/delivery-estimate?pincode=${encodeURIComponent(value.trim())}`);
+      const response = await fetch(`/api/delivery-estimate?pincode=${encodeURIComponent(value.trim())}${productId ? `&productId=${encodeURIComponent(productId)}` : ''}`);
       const body = await response.json();
       setResult(body);
     } catch {
@@ -86,7 +91,9 @@ export function PincodeChecker({ initialPincode = '', autoCheck = false, classNa
         <p className="mt-2 text-sm" role="status">
           {result.serviceable ? (
             <span className="text-accent">
-              Delivers in {result.estimatedDaysMin}-{result.estimatedDaysMax} days
+              {typeof result.charge === 'number' && (result.charge === 0 ? 'Free delivery. ' : `Delivery ₹${(result.charge / 100).toLocaleString('en-IN')}. `)}
+              {result.chargeVaries && 'Delivery charge is shown at checkout for your address. '}
+              {result.estimatedDaysMin !== undefined && <>Delivers in {result.estimatedDaysMin}-{result.estimatedDaysMax} days</>}
               {result.zone && result.zone !== 'metro' ? ` (${zoneLabel[result.zone]} pincode)` : ''}
             </span>
           ) : (
