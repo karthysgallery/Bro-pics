@@ -30,7 +30,8 @@ const OLD_BRAND = /\bBro[\s-]?Pics\b/gi;
 
 /** The owner's saved wording with the old working name replaced by the shop's name. */
 function ownWording(text: string | undefined): string {
-  return (text ?? '').trim().replace(OLD_BRAND, SITE_NAME);
+  // A stray separator left at the start (e.g. "- One Last Vijay Photo Frame | KarthysGallery") is dropped.
+  return (text ?? '').trim().replace(OLD_BRAND, SITE_NAME).replace(/^[\s\-–—|·:]+/, '');
 }
 const DESCRIPTION_LIMIT = 160;
 const DESCRIPTION_MIN = 70;

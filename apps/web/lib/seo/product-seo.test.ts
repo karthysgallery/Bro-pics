@@ -82,3 +82,9 @@ describe('productSeoReport', () => {
     expect(thin.score).toBeLessThan(productSeoReport(base).score);
   });
 });
+
+describe('saved SEO title clean-up', () => {
+  it('drops a stray leading separator the owner left in a saved title', () => {
+    expect(productSeoTitle({ title: 'One Last Vijay Photo Frame', seo: { title: '- One Last Vijay Photo Frame | KarthysGallery' } } as never)).toBe('One Last Vijay Photo Frame | KarthysGallery');
+  });
+});
