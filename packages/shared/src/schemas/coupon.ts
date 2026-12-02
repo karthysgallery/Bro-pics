@@ -36,6 +36,12 @@ export const CouponSchema = z.object({
   autoApply: z.boolean().optional(),
   /** Products this coupon never discounts. */
   excludedProductIds: z.array(z.string()).optional(),
+  /**
+   * A personal time limit: each customer gets this many minutes from the moment the offer is first shown to them
+   * (saved on the server, keyed to their WhatsApp number, so refreshing or another device never restarts it). Never
+   * beyond the offer's own end time.
+   */
+  personalWindowMinutes: z.number().int().min(1).max(10080).nullable().optional(),
 });
 
 export type Coupon = z.infer<typeof CouponSchema>;

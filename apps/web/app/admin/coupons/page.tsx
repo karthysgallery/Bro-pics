@@ -26,6 +26,7 @@ interface CouponFormState {
   firstOrderOnly: boolean;
   segments: OfferSegment[];
   excludedProductIds: string[];
+  personalWindowMinutes: string;
 }
 
 const BLANK_COUPON: CouponFormState = {
@@ -45,6 +46,7 @@ const BLANK_COUPON: CouponFormState = {
   firstOrderOnly: false,
   segments: [],
   excludedProductIds: [],
+  personalWindowMinutes: '',
 };
 
 function formatISTDate(dateVal: unknown): string {
@@ -147,6 +149,7 @@ export default function AdminCouponsPage() {
       firstOrderOnly: c.firstOrderOnly === true,
       segments: c.segments ?? [],
       excludedProductIds: c.excludedProductIds ?? [],
+      personalWindowMinutes: c.personalWindowMinutes ? String(c.personalWindowMinutes) : '',
     });
     setDrawerOpen(true);
   };
@@ -185,6 +188,7 @@ export default function AdminCouponsPage() {
         firstOrderOnly: form.firstOrderOnly,
         segments: form.segments,
         excludedProductIds: form.excludedProductIds,
+        personalWindowMinutes: form.personalWindowMinutes.trim() ? Math.round(Number(form.personalWindowMinutes)) : null,
       };
       if (form.autoApply && !form.name.trim()) {
         showToast('Give an automatic offer a name: customers see it at checkout.', 'error');
@@ -503,6 +507,18 @@ export default function AdminCouponsPage() {
                 <span className="text-2xs text-ink/60">Only for a WhatsApp number with no paid order yet. A new account with the same number does not get it again.</span>
               </div>
             </label>
+            <FormField label="Personal time limit (minutes)" hint="Optional. e.g. 10: each customer gets 10 minutes from when they first see it">
+              <input
+                type="number"
+                min={1}
+                max={10080}
+                value={form.personalWindowMinutes}
+                onChange={(e) => setForm((prev) => ({ ...prev, personalWindowMinutes: e.target.value }))}
+                placeholder="No personal limit"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
+              />
+            </FormField>
+            <p className="-mt-2 text-2xs text-ink/55">The timer starts once per WhatsApp number and is saved on the server, so refreshing or another phone never restarts it. It never runs past the offer&rsquo;s end date.</p>
             <fieldset className="space-y-1.5">
               <legend className="text-2xs font-semibold text-ink/70">Customer groups (leave all unticked for everyone)</legend>
               {OFFER_SEGMENTS.map((seg) => (

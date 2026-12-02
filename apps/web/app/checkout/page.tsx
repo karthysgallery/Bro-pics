@@ -619,6 +619,9 @@ export default function CheckoutPage() {
                 <div className="flex items-center justify-between text-xs bg-tint/60 px-3 py-2 rounded-xl">
                   <span>
                     Coupon <strong>{appliedCoupon.code}</strong> applied
+                    {hasQuote && quote.coupon.requested && quote.coupon.applied && quote.coupon.endsAt && (
+                      <OfferCountdown endsAt={quote.coupon.endsAt} className="block text-2xs text-ink/60" />
+                    )}
                   </span>
                   <button onClick={handleRemoveCoupon} className="text-2xs font-semibold text-accent hover:text-accent-dark underline">Remove</button>
                 </div>

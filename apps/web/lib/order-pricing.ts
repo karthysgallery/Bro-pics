@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { logger, calendarOffer, calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
+import { logger, calendarOffer, calculateCouponDiscount, checkCustomerEligibility, personalWindowEnd, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
@@ -278,21 +278,32 @@ export async function computeOrderPricing(
   const now = new Date();
 
   /** Everything one coupon would do to this order, or why it cannot be used. */
-  const tryCoupon = async (found: Coupon): Promise<{ ok: true; discount: number; freeShipping: boolean } | { ok: false; reason: string }> => {
+  const tryCoupon = async (found: Coupon): Promise<{ ok: true; discount: number; freeShipping: boolean; windowEnd?: Date } | { ok: false; reason: string }> => {
+    let windowEnd: Date | undefined;
     if (couponNeedsCustomerFacts(found)) {
       const groupSettings = (found.segments?.length ?? 0) > 0 ? await segmentSettings() : parseOfferSegmentSettings(null);
       if (!groupSettings) return { ok: false, reason: 'not_for_you' };
       const eligible = checkCustomerEligibility(found, await customerFacts(), groupSettings, now);
       if (!eligible.ok) return { ok: false, reason: eligible.reason };
+      // A personal time limit: the customer's own window, started on the server the first time it is worked out for
+      // them and saved, so a refresh, a new session or another device never restarts it.
+      if (found.personalWindowMinutes) {
+        const key = (await customerFacts())?.customerKey;
+        if (!key) return { ok: false, reason: 'phone_required' };
+        const startedAt = await startPersonalWindow(db, found.code, key, now);
+        const end = personalWindowEnd(found, startedAt);
+        if (!end || now > end) return { ok: false, reason: 'offer_time_over' };
+        windowEnd = end;
+      }
     }
     const eligibleSubtotal = await computeEligibleSubtotal(db, couponLines, found);
     const result = calculateCouponDiscount(eligibleSubtotal, found, now, userId);
     if (!result.valid) return { ok: false, reason: result.reason ?? 'invalid' };
     const freeShipping = found.type === 'free_ship';
     if (!freeShipping && result.discountPaise === 0) return { ok: false, reason: 'nothing_eligible' };
-    return { ok: true, discount: result.discountPaise, freeShipping };
+    return { ok: true, discount: result.discountPaise, freeShipping, ...(windowEnd && { windowEnd }) };
   };
-  const applyOutcome = (found: Coupon, r: { discount: number; freeShipping: boolean }, auto: boolean) => {
+  const applyOutcome = (found: Coupon, r: { discount: number; freeShipping: boolean; windowEnd?: Date }, auto: boolean) => {
     discount = r.discount;
     // A free-shipping coupon only waives a charge that was actually worked out; it never hides a missing one.
     if (r.freeShipping && shippingFailure === null && shipping > 0) {
@@ -304,7 +315,9 @@ export async function computeOrderPricing(
       applied: true,
       code: found.code,
       freeShipping: r.freeShipping,
-      ...(auto && { auto: true as const, name: found.name ?? found.code, endsAt: found.endsAt.toISOString() }),
+      ...(auto && { auto: true as const, name: found.name ?? found.code }),
+      // The real end the customer sees counting down: their personal window, else the offer's own end (automatic).
+      ...((auto || r.windowEnd) && { endsAt: (r.windowEnd ?? found.endsAt).toISOString() }),
     };
   };
 
@@ -320,7 +333,7 @@ export async function computeOrderPricing(
   } else if (couponLines.length > 0) {
     // Automatic offers: the one that saves the customer the most, worked out here so the order charges exactly it.
     const autos = await listAutoApplyCoupons(db);
-    let best: { found: Coupon; r: { discount: number; freeShipping: boolean }; saving: number } | null = null;
+    let best: { found: Coupon; r: { discount: number; freeShipping: boolean; windowEnd?: Date }; saving: number } | null = null;
     for (const found of autos) {
       const r = await tryCoupon(found);
       if (!r.ok) continue;
@@ -342,4 +355,16 @@ export async function computeOrderPricing(
     : [];
 
   return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin, shippingRules, shippingMode };
+}
+
+/** When this customer's personal window for a coupon started (created once, in a transaction, on first use). */
+async function startPersonalWindow(db: Firestore, code: string, customerKey: string, now: Date): Promise<Date> {
+  const ref = db.collection('offerWindows').doc(`${code}_${customerKey}`.replace(/[^A-Za-z0-9_-]/g, '_'));
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const started = snap.exists ? (snap.data() as { startedAt?: string }).startedAt : undefined;
+    if (started && !Number.isNaN(Date.parse(started))) return new Date(started);
+    tx.set(ref, { code, customerKey, startedAt: now.toISOString() });
+    return now;
+  });
 }

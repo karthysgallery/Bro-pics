@@ -47,5 +47,5 @@ export async function loadCustomerOfferFacts(db: Firestore, userId: string): Pro
       if (r.active === true && left && (r.segment === 'abandoned_cart' || r.segment === 'abandoned_checkout' || r.segment === 'failed_payment')) hasAbandonedCart = true;
     }
   }
-  return { hasVerifiedPhone: true, paidOrderCount, totalSpentPaise, lastPaidAt, hasAbandonedCart, usesOf: (code) => couponUses.get(code) ?? 0 };
+  return { hasVerifiedPhone: true, customerKey: `p${phone.replace(/\D/g, '')}`, paidOrderCount, totalSpentPaise, lastPaidAt, hasAbandonedCart, usesOf: (code) => couponUses.get(code) ?? 0 };
 }

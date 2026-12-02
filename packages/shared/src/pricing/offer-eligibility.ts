@@ -45,6 +45,8 @@ export interface CustomerOfferFacts {
   hasAbandonedCart: boolean;
   /** Paid orders that used this coupon, across every account with the same number. */
   usesOf: (code: string) => number;
+  /** A stable key for the customer (their verified number), used for personal offer windows. */
+  customerKey?: string;
 }
 
 export function segmentsFor(facts: CustomerOfferFacts, settings: OfferSegmentSettings, now: Date): OfferSegment[] {
@@ -60,12 +62,22 @@ export function segmentsFor(facts: CustomerOfferFacts, settings: OfferSegmentSet
 export type OfferIneligibleReason = 'phone_required' | 'first_order_only' | 'not_for_you' | 'per_user_limit_reached';
 
 /** True when checking this coupon needs the customer's order history. */
-export const couponNeedsCustomerFacts = (coupon: Pick<Coupon, 'firstOrderOnly' | 'segments' | 'perUserLimit'>): boolean =>
-  coupon.firstOrderOnly === true || (coupon.segments?.length ?? 0) > 0 || (coupon.perUserLimit ?? 0) > 0;
+export const couponNeedsCustomerFacts = (coupon: Pick<Coupon, 'firstOrderOnly' | 'segments' | 'perUserLimit' | 'personalWindowMinutes'>): boolean =>
+  coupon.firstOrderOnly === true || (coupon.segments?.length ?? 0) > 0 || (coupon.perUserLimit ?? 0) > 0 || (coupon.personalWindowMinutes ?? 0) > 0;
+
+/**
+ * A customer's personal window for a time-limited offer: starts when first shown, ends after the coupon's minutes or
+ * at the offer's own end, whichever is first. Pure; the server stores `startedAt` once.
+ */
+export function personalWindowEnd(coupon: Pick<Coupon, 'personalWindowMinutes' | 'endsAt'>, startedAt: Date): Date | null {
+  if (!coupon.personalWindowMinutes) return null;
+  const end = new Date(startedAt.getTime() + coupon.personalWindowMinutes * 60_000);
+  return end < coupon.endsAt ? end : coupon.endsAt;
+}
 
 /** The customer-side checks (dates, minimum order and limits are checked by calculateCouponDiscount). */
 export function checkCustomerEligibility(
-  coupon: Pick<Coupon, 'code' | 'firstOrderOnly' | 'segments' | 'perUserLimit'>,
+  coupon: Pick<Coupon, 'code' | 'firstOrderOnly' | 'segments' | 'perUserLimit' | 'personalWindowMinutes'>,
   facts: CustomerOfferFacts | null,
   settings: OfferSegmentSettings,
   now: Date
@@ -93,6 +105,7 @@ export const COUPON_REASON_TEXT: Record<string, string> = {
   inactive: 'This offer is not active.',
   not_assigned_to_you: 'This coupon is for another customer.',
   phone_required: 'Sign in with your WhatsApp number to use this offer.',
+  offer_time_over: 'Your time for this offer has ended.',
   first_order_only: 'This offer is for your first order only.',
   not_for_you: 'This offer is not available on your account.',
   nothing_eligible: 'None of the items in your cart are part of this offer.',

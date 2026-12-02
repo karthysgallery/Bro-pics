@@ -18,9 +18,18 @@ const ordersQuery: { where: ReturnType<typeof vi.fn>; get: () => unknown } = { w
 ordersQuery.where.mockReturnValue(ordersQuery);
 const mockProduct = vi.fn();
 const mockRules = vi.fn(() => ({ docs: [] as Array<{ id: string; data: () => unknown }> }));
+const windows = new Map<string, Record<string, unknown>>();
 const db = {
   collection: (name: string) =>
-    name === 'orders' ? ordersQuery : name === 'shippingRules' ? { get: () => mockRules(), limit: () => ({ get: () => mockRules() }) } : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) },
+    name === 'orders'
+      ? ordersQuery
+      : name === 'shippingRules'
+        ? { get: () => mockRules(), limit: () => ({ get: () => mockRules() }) }
+        : name === 'offerWindows'
+          ? { doc: (id: string) => ({ id, get: async () => ({ exists: windows.has(id), data: () => windows.get(id) }) }) }
+          : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) },
+  runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) =>
+    fn({ get: (ref: { get: () => Promise<unknown> }) => ref.get(), set: (ref: { id: string }, v: Record<string, unknown>) => void windows.set(ref.id, v) }),
 } as never;
 
 import { computeOrderPricing } from './order-pricing';
@@ -325,6 +334,41 @@ describe('computeOrderPricing', () => {
       calProduct({ enabled: false, price: 9900, label: '2027 Daily Calendar' });
       const r = await run({ cartItems: [{ ...one[0], calendar: true }] });
       expect(r.unavailable).toEqual([{ variantId: 'v1', reason: 'calendar_unavailable' }]);
+    });
+  });
+
+  describe('personal time-limited offers', () => {
+    const live = { startsAt: new Date('2020-01-01'), endsAt: new Date('2030-01-01'), usedCount: 0, appliesTo: 'all' };
+    beforeEach(() => {
+      windows.clear();
+      vi.useRealTimers();
+    });
+
+    it('starts once per customer, keeps the same end on every later check, and stops after the minutes', async () => {
+      mockFacts.mockResolvedValue({ hasVerifiedPhone: true, customerKey: 'p919000000001', paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: () => 0 });
+      mockFindCouponByCode.mockResolvedValue({ code: 'TENMIN', type: 'percent', value: 10, personalWindowMinutes: 10, ...live });
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-02T10:00:00Z'));
+      const first = await run({ couponCode: 'TENMIN' });
+      expect(first.coupon).toMatchObject({ applied: true, endsAt: '2026-12-02T10:10:00.000Z' });
+      vi.setSystemTime(new Date('2026-12-02T10:06:00Z')); // a refresh, another device: same end
+      expect((await run({ couponCode: 'TENMIN' })).coupon).toMatchObject({ applied: true, endsAt: '2026-12-02T10:10:00.000Z' });
+      vi.setSystemTime(new Date('2026-12-02T10:10:01Z'));
+      const late = await run({ couponCode: 'TENMIN' });
+      expect(late.coupon).toMatchObject({ applied: false, reason: 'offer_time_over' });
+      expect(late.discount).toBe(0);
+      vi.useRealTimers();
+      mockFacts.mockReset();
+      mockFacts.mockResolvedValue({ hasVerifiedPhone: true, paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: () => 0 });
+    });
+
+    it('never runs past the offer\'s own end, and needs a signed-in number', async () => {
+      mockFacts.mockResolvedValueOnce({ hasVerifiedPhone: true, customerKey: 'p919000000002', paidOrderCount: 0, totalSpentPaise: 0, lastPaidAt: null, hasAbandonedCart: false, usesOf: () => 0 });
+      mockFindCouponByCode.mockResolvedValue({ code: 'SOON', type: 'percent', value: 10, personalWindowMinutes: 600, ...live, endsAt: new Date(Date.now() + 5 * 60_000) });
+      const r = await run({ couponCode: 'SOON' });
+      expect(Date.parse((r.coupon as { endsAt: string }).endsAt)).toBeLessThanOrEqual(Date.now() + 5 * 60_000 + 1000);
+      mockFacts.mockResolvedValueOnce(null);
+      expect((await run({ couponCode: 'SOON' })).coupon).toMatchObject({ applied: false, reason: 'phone_required' });
     });
   });
 });
