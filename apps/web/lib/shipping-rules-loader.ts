@@ -1,13 +1,13 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { parseShippingRule, parseShippingRuleConfig, type ShippingRule } from '@bro-pics/shared';
+import { MAX_SHIPPING_RULES, parseShippingRule, parseShippingRuleConfig, type ShippingRule } from '@bro-pics/shared';
 
 /** The admin's delivery rules, or null while they are switched off (then only the state-wise charges apply). */
 export async function loadShippingRules(db: Firestore): Promise<{ config: ReturnType<typeof parseShippingRuleConfig>; rules: ShippingRule[] } | null> {
   const configSnap = await db.collection('shippingRuleConfig').doc('settings').get();
   const config = parseShippingRuleConfig(configSnap?.exists ? configSnap.data() : null);
   if (!config.enabled) return null;
-  const snap = await db.collection('shippingRules').get();
+  const snap = await db.collection('shippingRules').limit(MAX_SHIPPING_RULES).get();
   const rules = snap.docs.map((d) => parseShippingRule(d.id, d.data())).filter((r): r is ShippingRule => r !== null);
   return rules.length > 0 ? { config, rules } : null;
 }

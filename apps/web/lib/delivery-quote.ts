@@ -7,7 +7,19 @@ import { categoryParents, loadShippingRules } from './shipping-rules-loader';
 export type DeliveryQuote =
   | { ok: true; charge: number; free: boolean; daysMin?: number; daysMax?: number; state: string }
   | { ok: true; charge: null; varies: true; daysMin?: number; daysMax?: number }
-  | { ok: false; reason: 'invalid_pincode' | 'not_serviceable' | 'not_configured'; message: string };
+  | { ok: false; reason: 'invalid_pincode' | 'not_serviceable' | 'not_configured' | 'unknown_product'; message: string };
+
+// The product page asks often; the rules and charges are read at most once a minute per server instance here
+// (checkout itself always reads them fresh).
+let cache: { at: number; value: Promise<[Awaited<ReturnType<typeof getShippingSettings>>, Awaited<ReturnType<typeof loadShippingRules>>]> } | null = null;
+function rulesAndSettings(db: Firestore) {
+  if (!cache || Date.now() - cache.at > 60_000) {
+    const value = Promise.all([getShippingSettings(), loadShippingRules(db)]);
+    cache = { at: Date.now(), value };
+    value.catch(() => (cache = null));
+  }
+  return cache.value;
+}
 
 /**
  * The delivery charge for ONE frame of a product to a PIN code, worked out with the same rules checkout uses
@@ -22,13 +34,11 @@ export async function quoteDeliveryForProduct(db: Firestore, productId: string, 
   const estimate = deliveryEstimateForPincode(pin);
   const days = estimate ? { daysMin: estimate.estimatedDaysMin, daysMax: estimate.estimatedDaysMax } : {};
 
-  const [productSnap, dirSnap, settings, ruleSet] = await Promise.all([
-    db.collection('products').doc(productId).get(),
-    db.collection('shippingServiceability').doc(pin).get().catch(() => null),
-    getShippingSettings(),
-    loadShippingRules(db),
-  ]);
+  const productSnap = await db.collection('products').doc(productId).get();
   const product = (productSnap.exists ? productSnap.data() : {}) as { freeShipping?: boolean; categoryId?: string; isActive?: boolean };
+  // Only products on sale: nothing is said about hidden or archived ones.
+  if (!productSnap.exists || product.isActive === false) return { ok: false, reason: 'unknown_product', message: 'This product is not available.' };
+  const [dirSnap, [settings, ruleSet]] = await Promise.all([db.collection('shippingServiceability').doc(pin).get().catch(() => null), rulesAndSettings(db)]);
   const directoryState = dirSnap?.exists ? ((dirSnap.data() as { state?: string }).state ?? null) : null;
   const candidates: string[] = directoryState ? [directoryState] : states;
   const parents = product.categoryId ? await categoryParents(db, [product.categoryId]) : new Map<string, string[]>();

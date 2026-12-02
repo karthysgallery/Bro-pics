@@ -23,14 +23,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (productId) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(productId)) return NextResponse.json({ serviceable: false, error: 'Unknown product' }, { status: 400 });
     const quote = await quoteDeliveryForProduct(getFirestore(getAdminApp()), productId, pincode);
-    if (!quote.ok) return NextResponse.json({ serviceable: false, reason: quote.reason, error: quote.message }, { status: quote.reason === 'invalid_pincode' ? 400 : 200 });
+    const cache = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
+    if (!quote.ok) {
+      const status = quote.reason === 'invalid_pincode' ? 400 : quote.reason === 'unknown_product' ? 404 : 200;
+      return NextResponse.json({ serviceable: false, reason: quote.reason, error: quote.message }, { status, headers: status === 200 ? cache : undefined });
+    }
     return NextResponse.json({
       serviceable: true,
       estimatedDaysMin: quote.daysMin,
       estimatedDaysMax: quote.daysMax,
       charge: quote.charge,
       ...('varies' in quote && { chargeVaries: true }),
-    });
+    }, { headers: cache });
   }
   const estimate = deliveryEstimateForPincode(pincode);
   if (!estimate) {
