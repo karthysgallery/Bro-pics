@@ -124,6 +124,7 @@ export const ADMIN_MODULES: AdminModule[] = [
       { label: 'Coupons', href: '/admin/coupons', permission: 'coupons:write', icon: 'coupons' },
       { label: 'Reviews', href: '/admin/reviews', permission: 'reviews:moderate', icon: 'reviews' },
       { label: 'Featured products', href: '/admin/merchandising', permission: 'catalogue:write', icon: 'merchandising' },
+      { label: 'Meta events', href: '/admin/marketing/meta-events', permission: 'settings:read', icon: 'analytics' },
     ],
   },
   {
