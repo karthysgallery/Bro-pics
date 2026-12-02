@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth-context';
 import { formatPaise } from '../../lib/format-price';
 import { visibleModules } from '../../lib/admin-modules';
 import { AdminNavIcon } from '../../components/admin/AdminShell';
+import { PeriodNumbers } from '../../components/admin/PeriodNumbers';
 
 interface DashboardData {
   today: { grossRevenue: number; netRevenue: number; orderCount: number; aov: number; refundCount: number; refundTotal: number; date: string };
@@ -141,6 +142,8 @@ export default function AdminDashboardPage() {
           })}
         </section>
       )}
+
+      {data && <PeriodNumbers />}
 
       {data && data.operationalAlerts.length > 0 && (
         <section aria-label="Needs attention" className="space-y-2">
