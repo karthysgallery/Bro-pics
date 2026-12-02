@@ -106,7 +106,15 @@ export function Footer({ settings = null, supportPhone, liveLegalSlugs = [] }: F
           </ul>
         </nav>
 
-        <p className="text-[12px] text-ink/45">&copy; {new Date().getFullYear()} KarthysGallery. All rights reserved.</p>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[12px] text-ink/45">&copy; {new Date().getFullYear()} KarthysGallery. All rights reserved.</p>
+          <p className="text-[12px] text-ink/45">
+            Made by{' '}
+            <a href="https://jaskrypt.studio" target="_blank" rel="noopener" className="font-semibold text-ink/70 underline-offset-4 hover:text-ink hover:underline">
+              JASkrypt Techverse
+            </a>
+          </p>
+        </div>
       </div>
     </footer>
   );
