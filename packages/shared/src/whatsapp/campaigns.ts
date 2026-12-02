@@ -17,8 +17,10 @@ import { marketingTemplateProblem } from './template-registry';
 export function matchesAudience(c: Customer, audience: CampaignAudience, ctx: { now: Date; categoryBuyers?: Set<string>; suppressed?: Set<string> }): boolean {
   // Campaigns are offers: the customer must not have switched offers off.
   if (!topicEligibility(c, 'offers', { suppressed: ctx.suppressed?.has(c.id) ?? false }).eligible) return false;
-  const purchases = c.stats.onlineOrders + c.stats.posPurchases;
-  const last = c.stats.lastPurchaseAt ? new Date(c.stats.lastPurchaseAt).getTime() : null;
+  // A record saved without stats (an opt-in arriving before any purchase) counts as no purchases yet.
+  const stats = c.stats ?? { onlineOrders: 0, posPurchases: 0, totalSpent: 0, lastPurchaseAt: null };
+  const purchases = (stats.onlineOrders ?? 0) + (stats.posPurchases ?? 0);
+  const last = stats.lastPurchaseAt ? new Date(stats.lastPurchaseAt).getTime() : null;
   const daysAgo = (d: number) => ctx.now.getTime() - d * 86_400_000;
   switch (audience.type) {
     case 'all_opted_in':
@@ -30,7 +32,7 @@ export function matchesAudience(c: Customer, audience: CampaignAudience, ctx: { 
     case 'purchased_within_days':
       return last !== null && last >= daysAgo(audience.days);
     case 'high_value':
-      return c.stats.totalSpent >= audience.minSpent;
+      return (stats.totalSpent ?? 0) >= audience.minSpent;
     case 'lapsed':
       return purchases > 0 && last !== null && last < daysAgo(audience.days);
     case 'origin':

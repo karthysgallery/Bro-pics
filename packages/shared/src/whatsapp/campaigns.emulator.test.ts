@@ -48,7 +48,7 @@ describe.skipIf(!enabled)('WhatsApp campaigns (Firestore emulator)', { timeout: 
 
     const id = `qa_campaign_${run}`;
     const campaign: Campaign = {
-      id, name: 'QA offer', template: 'diwali_offer_2026', language: 'en', bodyParams: ['{{name}}', '20% off'], previewText: '',
+      id, name: 'QA offer', template: `qa_offer_${run}`, language: 'en', bodyParams: ['{{name}}', '20% off'], previewText: '',
       audience, status: 'draft', scheduledAt: null, counts: { targeted: 0, sent: 0, delivered: 0, read: 0, failed: 0, optedOut: 0 },
       createdBy: 'qa', createdAt: at, updatedAt: at, sentAt: null,
     };
@@ -65,11 +65,11 @@ describe.skipIf(!enabled)('WhatsApp campaigns (Firestore emulator)', { timeout: 
     // Until an administrator records the template as approved MARKETING, nothing is sent and everyone stays pending.
     expect(await sendCampaignBatch(db, wa, id)).toMatchObject({ sent: 0, done: false, blocked: 'template_not_approved' });
     expect(transport.sent).toHaveLength(0);
-    await recordTemplate(db, { name: 'diwali_offer_2026', language: 'en', category: 'MARKETING', status: 'approved', note: null }, 'qa', at);
+    await recordTemplate(db, { name: `qa_offer_${run}`, language: 'en', category: 'MARKETING', status: 'approved', note: null }, 'qa', at);
     const result = await sendCampaignBatch(db, wa, id);
     expect(result).toEqual({ sent: 1, skipped: 1, failed: 0, done: true });
     expect(transport.sent.map((s) => s.to)).toEqual([optedIn.phone]);
-    expect(transport.sent[0].template).toBe('diwali_offer_2026');
+    expect(transport.sent[0].template).toBe(`qa_offer_${run}`);
     expect(JSON.stringify(transport.sent[0].components)).toContain('Asha'); // {{name}} → first name
 
     const saved = (await db.collection('whatsappCampaigns').doc(id).get()).data() as Campaign;

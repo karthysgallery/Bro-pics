@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { customerIdForPhone } from '../billing/invoice-engine';
 import type { Customer } from '../schemas/billing';
@@ -103,69 +103,84 @@ export async function recordCustomerOptIn(
   db: Firestore,
   input: { phone: string; source: string; evidence: string; nowIso: string; /** Topics this opt-in covers (default: all). */ topics?: readonly MarketingTopic[] }
 ): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    await optInInTransaction(db, tx, input);
+  });
+}
+
+const newCustomer = (id: string, phone: string, nowIso: string, consent: Record<string, unknown>) => ({
+  id,
+  phone,
+  name: 'WhatsApp contact',
+  email: null,
+  userId: null,
+  source: 'admin',
+  stats: { onlineOrders: 0, posPurchases: 0, totalSpent: 0, lastPurchaseAt: null },
+  consent: { transactional: { status: 'unknown', at: null, source: null }, ...consent },
+  createdAt: nowIso,
+  updatedAt: nowIso,
+});
+
+/**
+ * The opt-in itself, read and written in ONE transaction, so a topic the customer switches off at the same moment
+ * can never be overwritten by a stale read. Returns what the customer had before (for recordTopicChoice).
+ */
+async function optInInTransaction(
+  db: Firestore,
+  tx: Transaction,
+  input: { phone: string; source: string; evidence: string; nowIso: string; topics?: readonly MarketingTopic[] },
+  extra: (before: Pick<Customer, 'consent'> | undefined) => Record<string, unknown> = () => ({})
+): Promise<void> {
   const id = customerIdForPhone(input.phone);
   const ref = db.collection('customers').doc(id);
-  const snap = await ref.get();
+  const snap = await tx.get(ref);
+  const before = snap.data() as Pick<Customer, 'consent'> | undefined;
   const marketing = { status: 'opted_in' as const, at: input.nowIso, source: input.source, evidence: input.evidence };
   // A general yes (checkout box, START) never overrides a topic the customer switched off themselves in their account;
   // topics switched off by a full opt-out (STOP, unticking) come back on. Named topics (recordTopicChoice) are set.
-  const existingTopics = (snap.data() as Pick<Customer, 'consent'> | undefined)?.consent?.topics ?? {};
+  const existingTopics = before?.consent?.topics ?? {};
   const covered = input.topics ?? MARKETING_TOPICS.filter((t) => !(existingTopics[t]?.status === 'opted_out' && existingTopics[t]?.source === 'account'));
-  const topicFields = Object.fromEntries(covered.map((t) => [`consent.topics.${t}`, { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence }]));
-  const batch = db.batch();
-  if (snap.exists) batch.update(ref, { 'consent.marketing': marketing, ...topicFields, updatedAt: input.nowIso });
-  else {
-    batch.set(ref, {
-      id,
-      phone: input.phone,
-      name: 'WhatsApp contact',
-      email: null,
-      userId: null,
-      source: 'admin',
-      stats: { onlineOrders: 0, posPurchases: 0, totalSpent: 0, lastPurchaseAt: null },
-      consent: {
-        transactional: { status: 'unknown', at: null, source: null },
-        marketing,
-        topics: Object.fromEntries(covered.map((t) => [t, { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence }])),
-      },
-      createdAt: input.nowIso,
-      updatedAt: input.nowIso,
-    });
+  const entry = { status: 'opted_in', at: input.nowIso, source: input.source, evidence: input.evidence };
+  const more = extra(before);
+  if (snap.exists) {
+    tx.update(ref, { 'consent.marketing': marketing, ...Object.fromEntries(covered.map((t) => [`consent.topics.${t}`, entry])), ...more, updatedAt: input.nowIso });
+  } else {
+    const topics: Record<string, unknown> = Object.fromEntries(covered.map((t) => [t, entry]));
+    for (const [k, v] of Object.entries(more)) if (k.startsWith('consent.topics.')) topics[k.slice('consent.topics.'.length)] = v;
+    tx.set(ref, newCustomer(id, input.phone, input.nowIso, { marketing, topics }));
   }
-  batch.delete(db.collection(SUPPRESSIONS).doc(id));
-  await batch.commit();
+  tx.delete(db.collection(SUPPRESSIONS).doc(id));
 }
 
 /**
  * The customer switches ONE topic off (or back on) from their account. Switching a topic off never touches the other
- * topics or order updates. Switching one on records the marketing permission too (the customer's own action is the
- * evidence) and leaves every topic they did not choose off.
+ * topics or order updates, and is stored even before the shop has a customer record for the number (so no later yes
+ * can quietly switch it on). Switching one on records the marketing permission too (the customer's own action is the
+ * evidence) and leaves every topic they did not choose off. Each runs as one transaction.
  */
 export async function recordTopicChoice(
   db: Firestore,
   input: { phone: string; topic: MarketingTopic; optIn: boolean; source: string; evidence: string; nowIso: string }
 ): Promise<{ ok: true }> {
   const id = customerIdForPhone(input.phone);
+  const ref = db.collection('customers').doc(id);
   if (!input.optIn) {
-    const ref = db.collection('customers').doc(id);
-    const snap = await ref.get();
     const entry = { status: 'opted_out' as const, at: input.nowIso, source: input.source };
-    if (snap.exists) await ref.update({ [`consent.topics.${input.topic}`]: entry, updatedAt: input.nowIso });
-    // No customer record: nothing promotional can be sent anyway (no marketing permission), so nothing to store.
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) tx.update(ref, { [`consent.topics.${input.topic}`]: entry, updatedAt: input.nowIso });
+      else tx.set(ref, newCustomer(id, input.phone, input.nowIso, { marketing: { status: 'unknown', at: null, source: null }, topics: { [input.topic]: entry } }));
+    });
     return { ok: true };
   }
   // The signed-in customer's own choice (verified WhatsApp number) is as clear a request as replying START, so it
-  // lifts an earlier opt-out for this one topic; the other topics stay off.
-  const ref = db.collection('customers').doc(id);
-  const before = (await ref.get()).data() as Pick<Customer, 'consent'> | undefined;
-  const hadPermission = before?.consent?.marketing?.status === 'opted_in';
-  await recordCustomerOptIn(db, { phone: input.phone, source: input.source, evidence: input.evidence, nowIso: input.nowIso, topics: [input.topic] });
-  // Saying yes to ONE topic is not a yes to the others: topics the customer never chose stay off.
-  if (!hadPermission) {
-    const others = MARKETING_TOPICS.filter((t) => t !== input.topic && !before?.consent?.topics?.[t]);
-    if (others.length) {
-      await ref.update(Object.fromEntries(others.map((t) => [`consent.topics.${t}`, { status: 'opted_out', at: input.nowIso, source: 'not_chosen' }])));
-    }
-  }
+  // lifts an earlier opt-out for this one topic; topics they never chose stay off.
+  await db.runTransaction(async (tx) => {
+    await optInInTransaction(db, tx, { phone: input.phone, source: input.source, evidence: input.evidence, nowIso: input.nowIso, topics: [input.topic] }, (before) => {
+      if (before?.consent?.marketing?.status === 'opted_in') return {};
+      const others = MARKETING_TOPICS.filter((t) => t !== input.topic && !before?.consent?.topics?.[t]);
+      return Object.fromEntries(others.map((t) => [`consent.topics.${t}`, { status: 'opted_out', at: input.nowIso, source: 'not_chosen' }]));
+    });
+  });
   return { ok: true };
 }

@@ -70,4 +70,24 @@ describe.skipIf(!enabled)('WhatsApp consent topics (Firestore emulator, syntheti
     expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(false);
     expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(true);
   });
+
+  it('switching a topic off before the shop knows the number is still remembered when they later say yes', async () => {
+    const p = phone(6);
+    await recordTopicChoice(db, { phone: p, topic: 'offers', optIn: false, source: 'account', evidence: 'test', nowIso: now });
+    await recordCustomerOptIn(db, { phone: p, source: 'checkout', evidence: 'ticked', nowIso: now });
+    const c = await customer(p);
+    expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(false);
+    expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(true);
+  });
+
+  it('a yes and a topic switched off at the same moment never lose the switch-off', async () => {
+    const p = phone(7);
+    await recordCustomerOptIn(db, { phone: p, source: 'checkout', evidence: 'ticked', nowIso: now });
+    await Promise.all([
+      recordTopicChoice(db, { phone: p, topic: 'offers', optIn: false, source: 'account', evidence: 'test', nowIso: now }),
+      recordCustomerOptIn(db, { phone: p, source: 'checkout', evidence: 'again', nowIso: now }),
+    ]);
+    const c = await customer(p);
+    expect(c.consent.topics?.offers?.status).toBe('opted_out');
+  });
 });

@@ -339,9 +339,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
         currency: 'INR',
       }, atcId);
       // The same event, same id, through the server (Conversions API): Meta keeps one.
-      void (user ? user.getIdToken().catch(() => null) : Promise.resolve(null)).then((idToken) =>
-        mirrorMetaEvent('AddToCart', atcId, { contentIds: [metaId], valuePaise: item.unitPriceSnapshot * item.qty, numItems: item.qty, contents: [{ id: metaId, quantity: item.qty, itemPricePaise: item.unitPriceSnapshot }] }, idToken)
-      );
+      // Tracking never gets in the way of the cart: any problem getting the sign-in token just sends it without.
+      void (async () => {
+        let idToken: string | null = null;
+        try {
+          idToken = user && typeof user.getIdToken === 'function' ? await user.getIdToken() : null;
+        } catch {
+          idToken = null;
+        }
+        mirrorMetaEvent('AddToCart', atcId, { contentIds: [metaId], valuePaise: item.unitPriceSnapshot * item.qty, numItems: item.qty, contents: [{ id: metaId, quantity: item.qty, itemPricePaise: item.unitPriceSnapshot }] }, idToken);
+      })();
       if (user) await runFirestoreOp((current) => mergeOne(current, item), true);
     };
 

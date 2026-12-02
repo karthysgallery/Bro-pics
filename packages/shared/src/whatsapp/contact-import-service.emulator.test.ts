@@ -45,7 +45,8 @@ describe.skipIf(!enabled)('contact import (Firestore emulator, synthetic numbers
   it('only the customer with evidence can be chosen for a marketing campaign', async () => {
     await commitImport(db, { csv, strategy: 'skip_existing', actorUid: 'a', expect: { create: 3, update: 0 }, now: NOW });
     const { recipients } = await selectAudience(db, { type: 'all_opted_in' });
-    const mine = recipients.filter((c) => c.phone.startsWith('+919000000'));
+    // Only this test's three imported numbers (other emulator tests leave their own opted-in numbers behind).
+    const mine = recipients.filter((c) => ['+919000000101', '+919000000102', '+919000000103'].includes(c.phone));
     expect(mine.map((c) => c.phone)).toEqual(['+919000000102']);
   });
 
