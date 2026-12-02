@@ -110,6 +110,37 @@ Templates are created in **WhatsApp Manager → message templates** (or the API)
 - [ ] A named person watches Message Logs daily for failures.
 - [ ] **You said, in writing, "switch on WhatsApp"**, and `WHATSAPP_MODE` was changed by you. Until then it stays `disabled`.
 
+## Step 12: Added 2026-12-02 (cart reminders, customer choices, Meta checks)
+
+Menu names below come from the shop's own Admin. Meta's screens change often, so for Meta steps **check the current screen** and use the official pages listed at the end rather than these words.
+
+**Cart and payment reminders (off until you say "enable recovery live")**
+1. **[META][REVIEW]** Submit the four Marketing templates: `karthys_cart_reminder`, `karthys_checkout_reminder`, `karthys_payment_retry`, `karthys_cart_last_reminder`. The wording, variables and URL button are in `docs/abandoned-cart-report.md`. Each has the button URL `https://karthysgallery.in/continue/{{1}}`.
+2. **[META]** In the app's webhook settings, make sure the **messages** field is subscribed (it carries delivery reports and STOP replies).
+3. **[APP]** After Meta shows them as Approved, record them in Admin → WhatsApp → Templates.
+4. **[APP]** Admin → Cart recovery → Settings: approve the checkout box wording, then switch on "Ask for WhatsApp permission at checkout".
+5. **[YOU]** Say "enable recovery live". We first send one test reminder to your own number only.
+
+**Customer choices (already working, nothing to set up)**
+- Customers choose in My account → WhatsApp messages: offers, new frames and suggestions, cart reminders. Order and delivery updates are always sent.
+- STOP turns every promotion off; START turns them back on, except a type the customer switched off themselves in their account.
+- Campaigns go only to customers who allow **offers**; cart reminders only to those who allow **cart reminders**.
+
+**Template drafts not yet submitted (only if you want these messages)**
+- Welcome (Marketing), sent after sign-up to customers who said yes: "Welcome to KarthysGallery, {{1}}! Your photos become frames we make by hand. Reply STOP to stop these messages."
+- Offer ending (Marketing), only for a real offer with a real end date: "Hi {{1}}, the {{2}} offer ends on {{3}}. Reply STOP to stop these messages."
+
+The shop does **not** send these automatically yet. Building that needs your go-ahead after Meta approves the wording.
+
+**Meta Pixel and Conversions API**
+1. **[APP]** Admin → Settings (Marketing): Meta switched on, Pixel ID filled in.
+2. **[GCP]** The access token lives in Secret Manager as `META_CAPI_TOKEN` (functions only, never in the website code).
+3. **[META]** For a test, copy the test event code from Events Manager → your Pixel → Test events (check the current screen) into Admin → Settings → Meta test code. Then add a frame to the cart, open checkout and place a mock order.
+4. **[APP]** Admin → Marketing → **Meta events** shows what the server sent: Purchase (paid orders), AddToCart, InitiateCheckout, each with Sent / Not sent / Failed and a plain reason.
+5. **[META]** In Test events, each event should appear once, marked as received from both the browser and the server (the same event id merges them). Then remove the test code.
+6. Purchase is sent only after the payment is verified on the server and only for customers who allowed ad cookies.
+7. **To check:** the Conversions API code uses Graph API `v21.0`, which Meta lists for removal on 21 January 2027. Raise it before then (one constant, `META_GRAPH_VERSION` in `packages/shared/src/marketing/meta-capi.ts`).
+
 ## Official sources read for this guide (2026-10-18)
 
 * Webhooks: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint.md
