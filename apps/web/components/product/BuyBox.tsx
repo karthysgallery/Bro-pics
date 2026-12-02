@@ -7,7 +7,8 @@ import { useContext, useEffect, useRef, useState } from 'react';
 // a normal page load.
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { AuthContext } from '../../lib/auth-context';
-import { glitterOffer, paperSizeName, type Product, type PublicFrameModel, type Variant } from '@bro-pics/shared';
+import { glitterOffer, paperSizeName, type CalendarAddon, type Product, type PublicFrameModel, type Variant } from '@bro-pics/shared';
+import { CalendarChoice } from './CalendarChoice';
 import { useCart } from '../../lib/cart-context';
 import { useComboFrame } from '../../lib/combo-frame-context';
 import { useSiteText } from '../layout/SiteTextContext';
@@ -91,6 +92,8 @@ interface BuyBoxProps {
   /** The printing finish chosen (absent = normal matte print). Pass with `onFinishChange` to control it from the page. */
   finish?: 'glitter';
   onFinishChange?: (finish: 'glitter' | undefined) => void;
+  /** A daily calendar the product offers (from Admin): the choice card and its extra in the shown price. */
+  calendar?: { offer: CalendarAddon; on: boolean; onChange: (on: boolean) => void; productNoun?: string } | null;
   children?: React.ReactNode;
   /** Show the short print-quality notice under the buy buttons (products the customer adds their own photos to). */
   printQualityNotice?: boolean;
@@ -122,6 +125,7 @@ export function BuyBox({
   frameModels = [],
   finish: finishProp,
   onFinishChange,
+  calendar,
   children,
   printQualityNotice = false,
   buyNotice = null,
@@ -173,7 +177,8 @@ export function BuyBox({
   };
   const offer = useFestiveOffer();
   const businessContact = useBusinessContact();
-  const price = (selectedVariant?.price ?? product.minPrice) + finishExtra;
+  const calendarExtra = calendar && calendar.on && !calendar.offer.included ? calendar.offer.price : 0;
+  const price = (selectedVariant?.price ?? product.minPrice) + finishExtra + calendarExtra;
   const compareAtPrice = selectedVariant?.compareAtPrice;
   // [FE-32] `inStock` gates purchasability (Add to cart, the delivery
   // timeline) — unchanged: 'backorder' stays non-purchasable here, same
@@ -419,6 +424,8 @@ export function BuyBox({
           </div>
         </div>
       )}
+
+      {calendar && <CalendarChoice offer={calendar.offer} on={calendar.on} onChange={calendar.onChange} productNoun={calendar.productNoun} />}
 
       {children}
 

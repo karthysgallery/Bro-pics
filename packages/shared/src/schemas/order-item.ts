@@ -36,6 +36,10 @@ export const OrderItemSchema = z.object({
   // The workshop must see it on the order: a glitter print is made differently.
   finish: z.literal('glitter').optional(),
   finishExtra: z.number().int().nonnegative().optional(),
+  // A daily calendar the workshop fixes to this frame, and the extra it added to unitPrice (0 when included).
+  calendar: z.literal(true).optional(),
+  calendarExtra: z.number().int().nonnegative().optional(),
+  calendarLabel: z.string().optional(),
 });
 
 export type OrderItem = z.infer<typeof OrderItemSchema>;

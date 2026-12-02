@@ -1,5 +1,5 @@
 import 'server-only';
-import { GALLERY_ROLES, type ProductMediaRole } from '@bro-pics/shared';
+import { CalendarAddonSchema, GALLERY_ROLES, type ProductMediaRole } from '@bro-pics/shared';
 import { z } from 'zod';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
@@ -104,6 +104,8 @@ export const ProductSetupBodySchema = z
     /** Hide the finished design from the customer (the team shares it on WhatsApp after the order), and the notice shown. */
     /** Standard delivery free to every state for this product. */
     freeShipping: z.boolean().default(false),
+    /** A daily calendar the workshop fixes to the frame (optional extra or included); null = none. */
+    calendarAddon: CalendarAddonSchema.nullable().default(null),
     customerPreview: z
       .object({ hidden: z.boolean(), notice: z.string().trim().max(300).optional() })
       .strict()
@@ -350,6 +352,8 @@ export async function saveProductSetup(db: Firestore, store: ArtworkStore, produ
     autoPhotoKey: body.autoPhotoKey,
     glitter: body.glitter,
     freeShipping: body.freeShipping,
+    // Saved even while switched off, so the owner's wording and pad position are kept for next year.
+    calendarAddon: body.calendarAddon ?? null,
     customerPreview: body.customerPreview.hidden ? { hidden: true, ...(body.customerPreview.notice && { notice: body.customerPreview.notice }) } : { hidden: false },
     // Examples for the customer's empty photo spaces: only photo and collage frames use them.
     samplePhotos: body.productType === 'ready_made' ? [] : body.samplePhotos,
@@ -480,6 +484,7 @@ export async function loadProductSetup(db: Firestore, productId: string) {
       samplePhotos: p.samplePhotos ?? [],
       customerPreview: p.customerPreview ?? { hidden: false },
       freeShipping: p.freeShipping === true,
+      calendarAddon: (p as Product & { calendarAddon?: unknown }).calendarAddon ?? null,
       collageTemplateId: productType === 'collage' ? (p.personalizationTemplateId ?? null) : null,
       primaryImageUrl: p.primaryImageUrl ?? '',
     },

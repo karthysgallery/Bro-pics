@@ -27,6 +27,7 @@ interface Row {
   shippedAt: string | null;
   deliveredAt: string | null;
   hasGlitter: boolean;
+  hasCalendar?: boolean;
 }
 
 type View = 'ready' | 'shipped';
@@ -221,7 +222,7 @@ export default function ShipmentsPage() {
                   <tr key={r.id} className="align-top hover:bg-field/40">
                     <td className="px-4 py-3">
                       <Link href={`/admin/orders/${r.id}`} className="font-semibold text-ink hover:text-gold-deep">#{r.orderNo}</Link>
-                      <p className="text-xs text-ink/55">{formatPaise(r.total)}{r.hasGlitter ? ' · Glitter' : ''}</p>
+                      <p className="text-xs text-ink/55">{formatPaise(r.total)}{r.hasGlitter ? ' · Glitter' : ''}{r.hasCalendar ? ' · Calendar' : ''}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-ink">{r.customerName ?? '—'}</p>

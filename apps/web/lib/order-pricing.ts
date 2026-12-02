@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { logger, calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
+import { logger, calendarOffer, calculateCouponDiscount, checkCustomerEligibility, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
@@ -12,6 +12,7 @@ import { computeEligibleSubtotal } from './coupon-eligibility';
 import {
   priceCartLines,
   calculateSubtotal,
+  type CalendarPrice,
   type CartLineInput,
   type PricedCartLine,
   type UnavailableLine,
@@ -123,7 +124,20 @@ export async function computeOrderPricing(
     })
   );
 
-  const regular = priceCartLines(regularCartLines, variantsById, glitterExtraByProductId);
+  // Daily calendars, priced from the product (never from the cart): every product in the cart is checked, because a
+  // product can include one in every frame.
+  const calendarByProductId = new Map<string, CalendarPrice>();
+  const lineProductIds = [...new Set(regularCartLines.map((item) => variantsById.get(item.variantId)?.productId).filter((id): id is string => typeof id === 'string'))];
+  await Promise.all(
+    lineProductIds.map(async (productId) => {
+      const snap = await db.collection('products').doc(productId).get();
+      if (!snap?.exists) return;
+      const offer = calendarOffer((snap.data() as { calendarAddon?: unknown }) as never);
+      if (offer) calendarByProductId.set(productId, { price: offer.price, included: offer.included, label: offer.label });
+    })
+  );
+
+  const regular = priceCartLines(regularCartLines, variantsById, glitterExtraByProductId, calendarByProductId);
   const comboResult = comboCartLines.length > 0 ? await priceComboLines(comboCartLines, firestoreComboDeps(db)) : { priced: [], combos: [], unavailable: [] };
   const priced = [...regular.priced, ...comboResult.priced];
   const unavailable = [...regular.unavailable, ...comboResult.unavailable];

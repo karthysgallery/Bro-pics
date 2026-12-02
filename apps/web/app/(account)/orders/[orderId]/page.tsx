@@ -557,7 +557,7 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
                       <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
                       {(item.sizeLabel || item.frameColour || item.material || item.finish) && (
                         <p className="text-xs text-ink/70 mt-0.5">
-                          {[item.sizeLabel, item.frameColour, item.material, item.finish === 'glitter' ? 'Glitter finish' : null].filter(Boolean).join(' · ')}
+                          {[item.sizeLabel, item.frameColour, item.material, item.finish === 'glitter' ? 'Glitter finish' : null, (item as { calendar?: boolean; calendarLabel?: string }).calendar ? `With ${(item as { calendarLabel?: string }).calendarLabel ?? 'daily calendar'}` : null].filter(Boolean).join(' · ')}
                         </p>
                       )}
                       <p className="text-xs text-ink/60 mt-0.5">Quantity: {item.qty} · {formatPaise(item.unitPrice ?? 0)} each</p>

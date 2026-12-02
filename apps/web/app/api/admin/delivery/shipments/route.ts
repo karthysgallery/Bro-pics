@@ -56,6 +56,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       awbNumber?: string;
       shipmentTracking?: { provider?: string; awbNumber?: string; trackingUrl?: string | null; shippedAt?: string; deliveredAt?: string | null };
       hasGlitter?: boolean;
+      hasCalendar?: boolean;
     };
     const a = o.addressJson ?? {};
     return {
@@ -75,6 +76,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       shippedAt: o.shipmentTracking?.shippedAt ?? null,
       deliveredAt: o.shipmentTracking?.deliveredAt ?? null,
       hasGlitter: Boolean(o.hasGlitter),
+      hasCalendar: Boolean(o.hasCalendar),
     };
   });
 

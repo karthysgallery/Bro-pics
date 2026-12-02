@@ -434,6 +434,7 @@ export default function CheckoutPage() {
       : null;
   const hasUnavailableItems = quote !== null && quote.unavailable.length > 0;
   const hasChangedFinish = quote !== null && quote.unavailable.some((u) => u.reason === 'finish_unavailable');
+  const hasChangedCalendar = quote !== null && quote.unavailable.some((u) => u.reason === 'calendar_unavailable');
   const hasChangedCombo = quote !== null && quote.unavailable.some((u) => u.variantId.startsWith('combo:'));
   // A combo is priced as a whole, so its summary line shows the combo's price rather than a frame's.
   const quotedComboPrice = (item: { personalizationId: string; combo?: unknown }) =>
@@ -595,7 +596,7 @@ export default function CheckoutPage() {
             <div className="space-y-2 mb-4">
               {items.map((item) => (
                 <div key={`${item.variantId}-${item.personalizationId}`} className="flex justify-between text-xs text-ink/80">
-                  <span className="truncate pr-2">{item.title} × {item.qty}{item.finish === 'glitter' && ' · ✨ Glitter finish'}</span>
+                  <span className="truncate pr-2">{item.title} × {item.qty}{item.finish === 'glitter' && ' · ✨ Glitter finish'}{item.calendar && ' · 📅 With daily calendar'}</span>
                   <span className="font-semibold text-ink">
                     {formatPaise(item.combo ? (quotedComboPrice(item) ?? item.unitPriceSnapshot) : (quotedUnitPrice(item) ?? item.unitPriceSnapshot) * item.qty)}
                   </span>
@@ -701,7 +702,9 @@ export default function CheckoutPage() {
                   ? 'A combo in your bag has changed or is no longer available. Remove it from your bag and add it again.'
                   : hasChangedFinish
                     ? 'Glitter finish is no longer offered on a frame in your bag. Remove that frame and add it again with the matte finish.'
-                    : 'Some items in your bag are no longer available. Please review your bag before checking out.'}
+                    : hasChangedCalendar
+                      ? 'The daily calendar is no longer offered on a frame in your bag. Remove that frame and add it again without the calendar.'
+                      : 'Some items in your bag are no longer available. Please review your bag before checking out.'}
               </p>
             )}
             {paymentConfirming && (

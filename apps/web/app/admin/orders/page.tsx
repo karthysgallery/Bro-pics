@@ -344,6 +344,7 @@ function OrdersScreen() {
                     <PaymentBadge state={paymentState(o)} size="sm" />
                     {o.status !== 'pending_payment' && <StatusChip status={o.status} size="sm" className="whitespace-nowrap" />}
                     {o.hasGlitter && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">Glitter</span>}
+                    {o.hasCalendar && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900">Calendar</span>}
                     <Link href={`/admin/orders/${o.id}`} className="ml-auto rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink hover:bg-tint">View order</Link>
                   </div>
                 </li>
@@ -381,6 +382,7 @@ function OrdersScreen() {
                       <td className="px-3 py-3">
                         <Link href={`/admin/orders/${o.id}`} className="whitespace-nowrap font-semibold text-ink hover:text-gold-deep">#{o.orderNo}</Link>
                         {o.hasGlitter && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Glitter</span>}
+                        {o.hasCalendar && <span className="ml-1.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-900">Calendar</span>}
                       </td>
                       <td className="max-w-[11rem] px-3 py-3">
                         <div className="truncate">{customerCell(o)}</div>

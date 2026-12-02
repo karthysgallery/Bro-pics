@@ -41,7 +41,7 @@ describe.skipIf(!enabled)('guided product save (Firestore emulator)', { timeout:
   });
 
   const body = (over: Partial<ProductSetupBody> = {}): ProductSetupBody => ({
-    productType: 'ready_made', title: 'Lord Murugan Photo Frame', slug: `lord-murugan-photo-frame-${run}`, productCode: 'MURUGAN', categoryId: `cat_${run}`,
+    calendarAddon: null, productType: 'ready_made', title: 'Lord Murugan Photo Frame', slug: `lord-murugan-photo-frame-${run}`, productCode: 'MURUGAN', categoryId: `cat_${run}`,
     subject: 'Lord Murugan', shortDesc: 'Lord Murugan photo frame, printed sharp and framed by hand.', descriptionHtml: '<p>x</p>', highlights: [], howItWorks: [], careText: '',
     faq: [], badges: [], occasionTags: [], status: 'published', isFeatured: false, allowsTextPersonalization: false, dispatchDaysMin: 2, dispatchDaysMax: 4,
     seo: { title: '', description: '', focusKeyword: 'lord murugan photo frame', keywords: [], imageAlt: 'Lord Murugan photo frame', noindex: false },

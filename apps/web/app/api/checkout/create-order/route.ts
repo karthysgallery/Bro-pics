@@ -12,7 +12,7 @@ import { checkRateLimit } from '../../../../lib/rate-limit';
 import { createHash } from 'node:crypto';
 import { retryOnContention, serialized } from '@bro-pics/shared/src/payments/contention-retry';
 import { reserveOrderStock, restoreReservation, type StockReservation } from '@bro-pics/shared/src/inventory/stock';
-import { BillingError, shippingFailureMessage, OrderAttributionSchema, type OrderAttribution } from '@bro-pics/shared';
+import { BillingError, calendarOffer, shippingFailureMessage, OrderAttributionSchema, type OrderAttribution } from '@bro-pics/shared';
 import { stateFingerprint, CartComboSchema, COMBO_VARIANT_PREFIX, type OrderCombo } from '@bro-pics/shared';
 import {
   generateOrderNo,
@@ -38,6 +38,7 @@ function isMalformedCartLine(item: CartLineInput): boolean {
   if (isCombo) {
     return (
       item.finish !== undefined || // a combo is priced as a whole; no finish on it
+      item.calendar !== undefined ||
       item.qty !== 1 ||
       typeof item.personalizationId !== 'string' ||
       item.personalizationId.length === 0 ||
@@ -48,6 +49,7 @@ function isMalformedCartLine(item: CartLineInput): boolean {
   if (item.combo !== undefined) return true; // only a combo line may carry combo data
   // A printing finish must be exactly one we know ("glitter"); anything else is a hand-made cart line.
   if (item.finish !== undefined && item.finish !== 'glitter') return true;
+  if (item.calendar !== undefined && item.calendar !== true) return true;
   return (
     typeof item.variantId !== 'string' ||
     item.variantId.length === 0 ||
@@ -240,6 +242,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   const productSnaps = await Promise.all(distinctProductIds.map((id) => db.collection('products').doc(id).get()));
   const titleByProductId = new Map<string, string>();
   const templateIdByProductId = new Map<string, string | null>();
+  // The design printed when the customer chose the product's daily calendar (Product.calendarAddon.templateId).
+  const calendarTemplateIdByProductId = new Map<string, string>();
   const previewHiddenProductIds = new Set<string>();
   productSnaps.forEach((snap, index) => {
     const data = snap.exists ? (snap.data() as { title?: unknown; personalizationTemplateId?: unknown; customerPreview?: { hidden?: unknown } } | undefined) : undefined;
@@ -248,6 +252,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     const title = data?.title;
     if (typeof title === 'string' && title.length > 0) titleByProductId.set(distinctProductIds[index], title);
     templateIdByProductId.set(distinctProductIds[index], typeof data?.personalizationTemplateId === 'string' ? data.personalizationTemplateId : null);
+    const calendar = calendarOffer((data ?? {}) as never);
+    if (calendar?.templateId) calendarTemplateIdByProductId.set(distinctProductIds[index], calendar.templateId);
   });
   for (const line of priced) {
     line.title = titleByProductId.get(line.productId) ?? line.title;
@@ -306,8 +312,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       const variant = variantSnap.exists
         ? (variantSnap.data() as { widthIn?: number; heightIn?: number; personalizationTemplateId?: string | null })
         : undefined;
+      // A line with the daily calendar is printed with the product's calendar design (when it has one); only the
+      // server's own reading of the product decides that, never the cart.
+      const calendarTemplateId = line.calendar ? calendarTemplateIdByProductId.get(line.productId) : undefined;
       const snapshot = await buildLineSnapshot(db, userId, cartLine.personalization, {
-        offeredTemplateId: variant?.personalizationTemplateId ?? templateIdByProductId.get(line.productId) ?? null,
+        offeredTemplateId: calendarTemplateId ?? variant?.personalizationTemplateId ?? templateIdByProductId.get(line.productId) ?? null,
         ...(variant?.widthIn && variant?.heightIn && { printSizeIn: { width: variant.widthIn, height: variant.heightIn } }),
       });
       line.personalization = snapshot;
@@ -488,6 +497,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     ...(orderCombos.length > 0 && { combos: orderCombos }),
     ...(stockReservation && { stockReservation }),
     ...(priced.some((line) => line.finish === 'glitter') && { hasGlitter: true }),
+    ...(priced.some((line) => line.calendar === true) && { hasCalendar: true }),
   });
 
   const batch = db.batch();
@@ -615,7 +625,7 @@ function deterministicOrderId(userId: string, idempotencyKey: string): string {
 // are included on purpose: if a price moved between attempts, the retry must
 // be a new order at the new price, not a revived order at the old one.
 function fingerprintOrder(input: {
-  priced: Array<{ variantId: string; personalizationId: string; qty: number; unitPrice: number; personalizationFp?: string; finish?: string }>;
+  priced: Array<{ variantId: string; personalizationId: string; qty: number; unitPrice: number; personalizationFp?: string; finish?: string; calendar?: true }>;
   address: Record<string, unknown>;
   couponId: string | null;
   deliveryMethod: string;
@@ -625,7 +635,7 @@ function fingerprintOrder(input: {
   total: number;
 }): string {
   const lines = input.priced
-    .map((l) => `${l.variantId}|${l.personalizationId}|${l.qty}|${l.unitPrice}|${l.personalizationFp ?? ''}${l.finish ? `|${l.finish}` : ''}`)
+    .map((l) => `${l.variantId}|${l.personalizationId}|${l.qty}|${l.unitPrice}|${l.personalizationFp ?? ''}${l.finish ? `|${l.finish}` : ''}${l.calendar ? '|calendar' : ''}`)
     .sort();
   const addressKeys = Object.keys(input.address).sort();
   const address = addressKeys.map((k) => `${k}=${JSON.stringify(input.address[k])}`);

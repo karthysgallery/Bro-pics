@@ -1,5 +1,34 @@
 import { z } from 'zod';
 
+/**
+ * A physical tear-off daily calendar (for example "2027") the workshop fixes to the frame. Set by the owner in the
+ * product editor; the browser never decides the price.
+ * - `included`: every frame of this product comes with it (no choice, no extra charge).
+ * - `padImageUrl` / `padBox`: a picture of the pad, laid over the design at this place (fractions of the design) in the
+ *   customer's preview, so they see the frame as it will arrive. It is never printed.
+ * - `templateId`: a different design printed when the calendar is chosen (for example one with a space left for it).
+ */
+export const CalendarAddonSchema = z.object({
+  enabled: z.boolean(),
+  included: z.boolean().default(false),
+  /** Paise added per frame when chosen (ignored when included). */
+  price: z.number().int().nonnegative(),
+  /** e.g. "2027 Daily Calendar". */
+  label: z.string().trim().min(1).max(60),
+  heading: z.string().trim().max(100).default(''),
+  description: z.string().trim().max(300).default(''),
+  padImageUrl: z.string().max(2048).default(''),
+  padBox: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.02).max(1), h: z.number().min(0.02).max(1) }).nullable().default(null),
+  templateId: z.string().max(200).nullable().default(null),
+});
+export type CalendarAddon = z.infer<typeof CalendarAddonSchema>;
+
+/** The calendar a product offers right now, or null. */
+export function calendarOffer(product: { calendarAddon?: Partial<CalendarAddon> | null }): CalendarAddon | null {
+  const c = CalendarAddonSchema.safeParse(product.calendarAddon ?? null);
+  return c.success && c.data.enabled ? c.data : null;
+}
+
 export const ProductSchema = z.object({
   id: z.string(),
   title: z.string().min(1),
@@ -140,6 +169,8 @@ export const ProductSchema = z.object({
   customerPreview: z.object({ hidden: z.boolean(), notice: z.string().max(300).optional() }).optional(),
   /** Standard delivery is free to every state for this product (an order where every frame has this ships free). */
   freeShipping: z.boolean().optional(),
+  /** A physical daily calendar pad fixed to the frame by the workshop (an optional extra, or part of the product). */
+  calendarAddon: CalendarAddonSchema.nullable().optional(),
 });
 
 export type Product = z.infer<typeof ProductSchema>;

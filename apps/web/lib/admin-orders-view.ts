@@ -30,6 +30,7 @@ export interface OrderRow {
   productImage: string | null;
   productCount: number;
   hasGlitter: boolean;
+  hasCalendar?: boolean;
   razorpayOrderId: string | null;
   razorpayPaymentId: string | null;
   invoiceNo: string | null;

@@ -98,6 +98,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       productImage: product?.image ?? null,
       productCount: ids.length,
       hasGlitter: o.hasGlitter === true,
+      hasCalendar: (o as { hasCalendar?: boolean }).hasCalendar === true,
       razorpayOrderId: str(o.razorpayOrderId),
       razorpayPaymentId: str(o.razorpayPaymentId),
       invoiceNo: str(o.invoiceNo),

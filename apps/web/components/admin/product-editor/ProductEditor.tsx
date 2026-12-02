@@ -1,5 +1,5 @@
 'use client';
-import type { ProductMediaRole } from '@bro-pics/shared';
+import type { CalendarAddon, ProductMediaRole } from '@bro-pics/shared';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -31,6 +31,7 @@ import { SamplePhotosPanel } from './SamplePhotosPanel';
 import { latestDesign, renderCollagePicture } from './collage-picture';
 import { htmlToText, textToHtml } from './rich-text';
 import { inr, useCatalogueUpload } from './use-catalogue-upload';
+import { CalendarAddonSection } from './CalendarAddonSection';
 import { templateIdFromName } from '../template-builder/template-draft';
 
 interface Options {
@@ -91,6 +92,8 @@ interface State {
   customerPreview: { hidden: boolean; notice?: string };
   /** Standard delivery free to every state for this product. */
   freeShipping: boolean;
+  /** A daily calendar the workshop fixes to the frame (null = never set up). */
+  calendarAddon: CalendarAddon | null;
 }
 
 const EMPTY: State = {
@@ -128,6 +131,7 @@ const EMPTY: State = {
   samplePhotos: [],
   customerPreview: { hidden: false },
   freeShipping: false,
+  calendarAddon: null,
 };
 
 const TYPES: Array<{ type: ProductType; title: string; text: string; example: string; art: ReactNode }> = [
@@ -614,6 +618,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         autoPhotoKey,
         glitter: s.glitter,
         freeShipping: s.freeShipping,
+        calendarAddon: s.calendarAddon,
         customerPreview: s.customerPreview.hidden ? { hidden: true, ...(s.customerPreview.notice?.trim() && { notice: s.customerPreview.notice.trim() }) } : { hidden: false },
         samplePhotos: s.productType === 'ready_made' ? [] : s.samplePhotos,
         artworkMediaId: s.productType === 'ready_made' ? (s.artwork?.mediaId ?? null) : null,
@@ -715,8 +720,8 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         </div>
       )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-5">
           {/* 1. Type */}
           <Section id="type" step={1} title="What kind of frame is this?" done={Boolean(s.productType)}>
             {s.isLegacy && <p className="mb-3 rounded-lg bg-tint px-3 py-2 text-xs text-ink/75">This product was made before the guided editor. Check the kind of frame and the size lines, then save — existing orders and carts keep working.</p>}
@@ -1020,6 +1025,12 @@ export function ProductEditor({ productId }: { productId: string | null }) {
                 </span>
               </label>
             </div>
+            <CalendarAddonSection
+              value={s.calendarAddon}
+              onChange={(calendarAddon) => set({ calendarAddon })}
+              upload={upload}
+              previewImageUrl={s.artwork?.url ?? (s as { primaryImageUrl?: string }).primaryImageUrl ?? null}
+            />
             {s.productType !== 'ready_made' && (
               <div className="mt-4 rounded-2xl border border-line p-4">
                 <label className="flex items-start gap-3">

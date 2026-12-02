@@ -22,6 +22,8 @@ interface TemplateCanvasProps {
    * pictures do). `printWidthIn` is the design's real width, which sets how thick the moulding looks.
    */
   frame?: { look: FrameLook; printWidthIn: number };
+  /** A picture laid over the design (e.g. the daily calendar pad), at fractions of the design. Never printed. */
+  overlay?: { src: string; box: { x: number; y: number; w: number; h: number } } | null;
   /** Example pictures for the empty photo spaces (one per space, repeating): shown until the customer adds their own. */
   samples?: string[];
 }
@@ -37,7 +39,7 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
  * space; pinch (or Ctrl/⌘ + scroll, or a trackpad pinch) to zoom; arrow keys
  * and +/− do the same from the keyboard.
  */
-export function TemplateCanvas({ customizer, onRequestPhoto, maxHeight = 640, fitParentHeight = false, frame, samples }: TemplateCanvasProps) {
+export function TemplateCanvas({ customizer, onRequestPhoto, maxHeight = 640, fitParentHeight = false, frame, samples, overlay = null }: TemplateCanvasProps) {
   const { template, state, activeSlotId, setActiveSlotId, panPhoto, zoomPhoto, render } = customizer;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -284,6 +286,7 @@ export function TemplateCanvas({ customizer, onRequestPhoto, maxHeight = 640, fi
         data-testid="canvas-frame"
         style={ring ? { padding: mouldingPx, backgroundImage: `url(${ring})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat', filter: 'drop-shadow(0 14px 22px rgba(43,36,32,0.35))' } : undefined}
       >
+      <div className="relative">
       <canvas
         ref={canvasRef}
         width={W}
@@ -308,6 +311,18 @@ export function TemplateCanvas({ customizer, onRequestPhoto, maxHeight = 640, fi
           cursor: activeHasPhoto ? 'grab' : 'pointer',
         }}
       />
+      {overlay && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={overlay.src}
+          alt=""
+          aria-hidden="true"
+          data-testid="calendar-pad"
+          className="pointer-events-none absolute select-none drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)]"
+          style={{ left: `${overlay.box.x * 100}%`, top: `${overlay.box.y * 100}%`, width: `${overlay.box.w * 100}%`, height: `${overlay.box.h * 100}%` }}
+        />
+      )}
+      </div>
       </div>
     </div>
   );

@@ -24,6 +24,10 @@ export interface PricedCartLine {
   /** The printing finish chosen ("glitter") and the extra it added to unitPrice, worked out here from the product. */
   finish?: 'glitter';
   finishExtra?: number;
+  /** A daily calendar fixed to the frame, its extra (0 when the product includes it) and its name. */
+  calendar?: true;
+  calendarExtra?: number;
+  calendarLabel?: string;
 }
 
 export interface UnavailableLine {
@@ -38,7 +42,9 @@ export interface UnavailableLine {
     | 'combo_changed'
     | 'combo_invalid'
     // The line asks for a finish (glitter) the product does not offer (any more).
-    | 'finish_unavailable';
+    | 'finish_unavailable'
+    // The line asks for a calendar the product does not offer (any more).
+    | 'calendar_unavailable';
 }
 
 export interface CartLineInput {
@@ -56,6 +62,15 @@ export interface CartLineInput {
   combo?: import('@bro-pics/shared').CartCombo;
   /** A printing finish as CLAIMED by the browser; only honoured when the product offers it, and priced here. */
   finish?: 'glitter';
+  /** A daily calendar as CLAIMED by the browser; only honoured when the product offers it, and priced here. */
+  calendar?: true;
+}
+
+/** A product's calendar offer as the server read it. */
+export interface CalendarPrice {
+  price: number;
+  included: boolean;
+  label: string;
 }
 
 /**
@@ -70,7 +85,9 @@ export function priceCartLines(
   cartItems: CartLineInput[],
   variantsById: Map<string, Variant>,
   // productId -> the glitter extra (paise) for products that currently offer glitter; others are absent.
-  glitterExtraByProductId: ReadonlyMap<string, number> = new Map()
+  glitterExtraByProductId: ReadonlyMap<string, number> = new Map(),
+  // productId -> the daily calendar the product offers now (absent = none).
+  calendarByProductId: ReadonlyMap<string, CalendarPrice> = new Map()
 ): { priced: PricedCartLine[]; unavailable: UnavailableLine[] } {
   const priced: PricedCartLine[] = [];
   const unavailable: UnavailableLine[] = [];
@@ -99,13 +116,28 @@ export function priceCartLines(
       }
       finishExtra = extra;
     }
+    // A calendar the product includes is always on the line (no extra); an optional one only when chosen, priced
+    // from the product.
+    const cal = calendarByProductId.get(variant.productId);
+    let calendarExtra = 0;
+    let withCalendar = false;
+    if (cal?.included) withCalendar = true;
+    else if (item.calendar === true) {
+      if (!cal) {
+        unavailable.push({ variantId: item.variantId, reason: 'calendar_unavailable' });
+        continue;
+      }
+      withCalendar = true;
+      calendarExtra = cal.price;
+    }
     priced.push({
       variantId: item.variantId,
       productId: variant.productId,
       personalizationId: item.personalizationId,
       title: item.title,
-      unitPrice: variant.price + finishExtra,
+      unitPrice: variant.price + finishExtra + calendarExtra,
       ...(item.finish !== undefined && { finish: item.finish, finishExtra }),
+      ...(withCalendar && cal && { calendar: true as const, calendarExtra, calendarLabel: cal.label }),
       qty: item.qty,
       previewPath: item.previewPath ?? null,
       sku: variant.sku,

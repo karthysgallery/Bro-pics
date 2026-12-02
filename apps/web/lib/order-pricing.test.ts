@@ -293,4 +293,38 @@ describe('computeOrderPricing', () => {
       expect(r.shipping).toBe(15000);
     });
   });
+
+  describe('daily calendar add-on', () => {
+    const calProduct = (addon: Record<string, unknown>) =>
+      mockProduct.mockImplementation((name: string) => (name === 'products' ? { exists: true, data: () => ({ calendarAddon: addon }) } : { exists: false }));
+    const one = [{ ...cart[0], qty: 1 }];
+    beforeEach(() => mockProduct.mockReset());
+
+    it('adds the product\'s own calendar price when chosen (never the cart\'s), and keeps it on the line', async () => {
+      calProduct({ enabled: true, price: 9900, label: '2027 Daily Calendar' });
+      const r = await run({ cartItems: [{ ...one[0], calendar: true, calendarExtra: 1, unitPriceSnapshot: 1 }] });
+      expect(r.subtotal).toBe(100000 + 9900);
+      expect(r.priced[0]).toMatchObject({ calendar: true, calendarExtra: 9900, calendarLabel: '2027 Daily Calendar', unitPrice: 109900 });
+    });
+
+    it('not chosen: no calendar, normal price', async () => {
+      calProduct({ enabled: true, price: 9900, label: '2027 Daily Calendar' });
+      const r = await run({ cartItems: one });
+      expect(r.subtotal).toBe(100000);
+      expect(r.priced[0].calendar).toBeUndefined();
+    });
+
+    it('a product that includes the calendar always has it, at no extra charge', async () => {
+      calProduct({ enabled: true, included: true, price: 9900, label: '2027 Daily Calendar' });
+      const r = await run({ cartItems: one });
+      expect(r.subtotal).toBe(100000);
+      expect(r.priced[0]).toMatchObject({ calendar: true, calendarExtra: 0 });
+    });
+
+    it('a calendar the product does not offer (switched off) is refused, never charged silently', async () => {
+      calProduct({ enabled: false, price: 9900, label: '2027 Daily Calendar' });
+      const r = await run({ cartItems: [{ ...one[0], calendar: true }] });
+      expect(r.unavailable).toEqual([{ variantId: 'v1', reason: 'calendar_unavailable' }]);
+    });
+  });
 });

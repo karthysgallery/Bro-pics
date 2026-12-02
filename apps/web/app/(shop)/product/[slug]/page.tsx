@@ -10,6 +10,7 @@ import {
   getCategoryById,
   getFrameTemplatesByProductId,
   getPersonalizationTemplatesByVariant,
+  getCalendarTemplate,
 } from '../../../../lib/firestore-product-detail';
 import { Suspense } from 'react';
 import { ProductDetailClient } from '../../../../components/product/ProductDetailClient';
@@ -108,12 +109,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const { product, media, reviews } = detail;
   // Frame models the product offers (photos for the frame choice); sizes ordered default frame first.
   const { frameModels, variants } = await frameModelsForProductPage(getFirestore(getAdminApp()), product, detail.variants).catch(() => ({ frameModels: [], variants: detail.variants }));
-  const [relatedProducts, frequentlyBoughtTogether, category, templatesByVariant, personalizationTemplatesByVariant] = await Promise.all([
+  const [relatedProducts, frequentlyBoughtTogether, category, templatesByVariant, personalizationTemplatesByVariant, calendarTemplate] = await Promise.all([
     getRelatedProducts(product.categoryId, product.id, 8),
     getFrequentlyBoughtTogether(product),
     getCategoryById(product.categoryId),
     getFrameTemplatesByProductId(product.id),
     getPersonalizationTemplatesByVariant(product, variants),
+    getCalendarTemplate(product),
   ]);
   const siteText = await getSiteText().catch(() => DEFAULT_SITE_TEXT);
   const shippingSettings = await getShippingSettings().catch(() => null);
@@ -129,6 +131,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     media,
     initialTemplatesByVariant: templatesByVariant,
     personalizationTemplatesByVariant,
+    calendarTemplate,
     frameModels,
   };
 

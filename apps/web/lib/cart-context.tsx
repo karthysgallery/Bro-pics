@@ -50,7 +50,7 @@ export interface CartContextValue {
   updateItem: (
     variantId: string,
     personalizationId: string,
-    updates: Partial<Pick<CartItem, 'title' | 'unitPriceSnapshot' | 'previewPath' | 'personalization' | 'finish' | 'finishExtra'>>
+    updates: Partial<Pick<CartItem, 'title' | 'unitPriceSnapshot' | 'previewPath' | 'personalization' | 'finish' | 'finishExtra' | 'calendar' | 'calendarExtra'>>
   ) => Promise<void>;
   clearCart: () => Promise<void>;
   totalCount: number;
@@ -376,7 +376,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const updateItem = async (
       variantId: string,
       personalizationId: string,
-      updates: Partial<Pick<CartItem, 'title' | 'unitPriceSnapshot' | 'previewPath' | 'personalization' | 'finish' | 'finishExtra'>>
+      updates: Partial<Pick<CartItem, 'title' | 'unitPriceSnapshot' | 'previewPath' | 'personalization' | 'finish' | 'finishExtra' | 'calendar' | 'calendarExtra'>>
     ) => {
       const applyUpdate = (current: CartItem[]) =>
         current.map((i) => {
@@ -385,6 +385,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           // Back to the matte print: the field goes away (the cart store cannot hold `undefined`).
           if (next.finish === undefined) delete next.finish;
           if (next.finishExtra === undefined) delete next.finishExtra;
+          if (next.calendar === undefined) delete next.calendar;
+          if (next.calendarExtra === undefined) delete next.calendarExtra;
           return next;
         });
       applyLocal(applyUpdate);

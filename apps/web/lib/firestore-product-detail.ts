@@ -186,3 +186,11 @@ export async function getPersonalizationTemplatesByVariant(
   }
   return byVariant;
 }
+
+/** The design printed when the customer adds the product's daily calendar (Product.calendarAddon.templateId), if any. */
+export async function getCalendarTemplate(product: Product): Promise<PersonalizationTemplate | null> {
+  const id = (product as { calendarAddon?: { enabled?: boolean; templateId?: string | null } }).calendarAddon;
+  if (!id?.enabled || !id.templateId) return null;
+  const template = await getLatestPublished(getFirestore(getAdminApp()), id.templateId).catch(() => null);
+  return template ? (JSON.parse(JSON.stringify(template)) as PersonalizationTemplate) : null;
+}

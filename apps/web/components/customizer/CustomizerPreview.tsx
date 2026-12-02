@@ -1,5 +1,6 @@
 'use client';
 
+import { withPad } from './calendar-pad';
 import { useEffect, useRef, useState } from 'react';
 import { canvasPrintWidthIn, MAX_SCALE, type Variant } from '@bro-pics/shared';
 import { PreviewGallery, type GalleryPhoto, type GalleryViewId } from '../editor/PreviewGallery';
@@ -9,6 +10,8 @@ import { Icon, type IconName } from './icons';
 import type { TemplateCustomizer } from './use-template-customizer';
 
 interface CustomizerPreviewProps {
+  /** The daily calendar pad drawn over the design (fractions of the design), when the customer adds one. */
+  calendarPad?: { src: string; box: { x: number; y: number; w: number; h: number } } | null;
   customizer: TemplateCustomizer;
   variant: Variant;
   onRequestPhoto: (slotId: string) => void;
@@ -58,7 +61,7 @@ function ToolButton({ icon, label, onClick, disabled }: { icon: IconName; label:
  * (editable) and the same design framed in a bedroom, a hall and on a table.
  * Until the first photo is added every view shows the product's own picture.
  */
-export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst, previewHidden = false }: CustomizerPreviewProps) {
+export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst, previewHidden = false, calendarPad = null }: CustomizerPreviewProps) {
   const { template, state, activeSlotId } = customizer;
   const [view, setView] = useState<GalleryViewId>('plain');
   const [roomImage, setRoomImage] = useState<string | null>(null);
@@ -95,8 +98,10 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
     }
     let alive = true;
     const timer = setTimeout(async () => {
-      const design = customizer.exportDesign(1000, true, addOn);
-      if (!design) return; // a photo is still loading; this runs again once it has
+      const raw = customizer.exportDesign(1000, true, addOn);
+      if (!raw) return; // a photo is still loading; this runs again once it has
+      // The daily calendar pad, where the workshop fixes it (shown only; never printed).
+      const design = calendarPad ? await withPad(raw, calendarPad) : raw;
       const framed = await frameDesign(design, printWidthIn, look, { glitter });
       if (alive) setRoomImage(framed ?? design);
     }, 250);
@@ -105,7 +110,7 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, customizer.render.version, printWidthIn, photoCount, fixedDesign, addOn, look.src, look.borderPx, look.mouldingWidthIn, glitter]);
+  }, [state, customizer.render.version, printWidthIn, photoCount, fixedDesign, addOn, look.src, look.borderPx, look.mouldingWidthIn, glitter, calendarPad?.src, calendarPad?.box.x, calendarPad?.box.y, calendarPad?.box.w, calendarPad?.box.h]);
 
   const activeSlot = template.photoSlots.find((s) => s.id === activeSlotId) ?? null;
   const activePhoto = activeSlotId ? state.slots[activeSlotId] : undefined;
@@ -162,7 +167,7 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
         photosAfterFirst={photosAfterFirst}
       >
         <div className="flex h-full max-h-full w-full items-center justify-center rounded-xl bg-tint/60 p-1 md:p-2">
-          <TemplateCanvas customizer={customizer} onRequestPhoto={onRequestPhoto} samples={shownSamples} fitParentHeight frame={{ look, printWidthIn }} />
+          <TemplateCanvas customizer={customizer} onRequestPhoto={onRequestPhoto} samples={shownSamples} fitParentHeight frame={{ look, printWidthIn }} overlay={calendarPad} />
         </div>
       </PreviewGallery>
 
@@ -176,6 +181,10 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
             ? 'Spaces you leave empty are filled by repeating your photos, exactly as shown. Tap any space to put a different photo there.'
             : 'Spaces marked + are empty. Any you leave empty print as plain grey tiles, as in the room views.'}
         </p>
+      )}
+
+      {calendarPad && (template.photoSlots.length > 0 || template.textSlots.length > 0) && (
+        <p className="px-1 text-center text-2xs text-ink/55">The calendar is fixed over the lower middle of the frame, as shown. Keep faces and any text above it.</p>
       )}
 
       {glitter && roomImage && (
