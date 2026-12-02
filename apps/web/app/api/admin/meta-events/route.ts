@@ -33,10 +33,11 @@ export async function GET(request: Request): Promise<NextResponse> {
   const [settingsSnap, recent] = await Promise.all([db.collection('settings').doc('marketing').get(), db.collection('metaEvents').orderBy('updatedAt', 'desc').limit(150).get()]);
   const s = (settingsSnap.data() ?? {}) as { metaEnabled?: boolean; metaPixelId?: string; metaTestEventCode?: string };
 
-  const events = recent.docs.map((d) => {
+  const events = recent.docs.map((d, index) => {
     const e = d.data() as { kind?: string; eventName?: string; orderId?: string; status?: string; reason?: string; lastError?: string; attempts?: number; eventsReceived?: number | null; test?: boolean; eventTimeS?: number; updatedAt?: unknown; sentAt?: unknown };
     return {
-      id: d.id,
+      // A row key only: the stored id (purchase_<orderId>) is not shown to staff who may not open orders.
+      id: canSeeOrders ? d.id : `row_${index}`,
       event: e.kind === 'mirror' ? (e.eventName ?? 'Unknown') : 'Purchase',
       orderId: canSeeOrders ? (e.orderId ?? null) : null,
       status: e.status ?? 'unknown',
