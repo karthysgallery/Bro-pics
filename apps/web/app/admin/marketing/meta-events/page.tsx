@@ -39,6 +39,14 @@ const REASON_TEXT: Record<string, string> = {
   no_items: 'Order had no items',
   disabled: 'Meta switched off, or token missing',
 };
+const ERROR_TEXT: Record<string, string> = {
+  token: 'Meta refused the access token: renew it in Meta Events Manager',
+  rate_limit: 'Meta asked us to slow down',
+  invalid_data: 'Meta did not accept the event data',
+  meta_down: 'Meta was not responding',
+  network: 'Could not reach Meta',
+  other: 'Meta returned an error',
+};
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
 
 /** Meta events: what the server sent to Meta's Conversions API, with failures and reasons. */
@@ -154,7 +162,7 @@ export default function MetaEventsPage() {
                     <td className="p-3 text-ink/70">{fmt(e.eventTime ?? e.updatedAt)}</td>
                     <td className={`p-3 font-semibold ${e.status.startsWith('failed') ? 'text-alert' : 'text-ink'}`}>{STATUS_TEXT[e.status] ?? e.status}</td>
                     <td className="p-3 text-ink/60">
-                      {e.reason ? REASON_TEXT[e.reason] ?? e.reason : e.error ?? (e.received !== null ? `Meta received ${e.received}` : '')}
+                      {e.reason ? REASON_TEXT[e.reason] ?? 'Not sent' : e.error ? ERROR_TEXT[e.error] ?? ERROR_TEXT.other : e.received !== null ? `Meta received ${e.received}` : ''}
                       {e.attempts > 1 && ` · ${e.attempts} tries`}
                     </td>
                   </tr>

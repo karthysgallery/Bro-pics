@@ -1,7 +1,7 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { META_MAX_EVENT_AGE_S, buildMirrorEvent, sendCapiEvents, type MirrorEventInput, type MirroredEvent } from '@bro-pics/shared/src/marketing/meta-capi';
+import { META_MAX_EVENT_AGE_S, buildMirrorEvent, redactMetaError, sendCapiEvents, type MirrorEventInput, type MirroredEvent } from '@bro-pics/shared/src/marketing/meta-capi';
 import { metaCapiToken } from './meta-purchase';
 
 /**
@@ -37,7 +37,7 @@ export async function processMirrorEvent(db: Firestore, id: string, deps: { toke
     await ref.update({ status: 'sent', sentAt: new Date(), attempts: 1, eventsReceived: reply.events_received ?? null, fbtraceId: reply.fbtrace_id ?? null, test: Boolean(settings.metaTestEventCode), updatedAt: new Date(), ...forget });
     return 'sent';
   } catch (err) {
-    await ref.update({ status: 'failed_permanent', attempts: 1, lastError: String(err).replace(/access_token=[^&\s]+/g, 'access_token=***').slice(0, 500), updatedAt: new Date(), ...forget });
+    await ref.update({ status: 'failed_permanent', attempts: 1, lastError: redactMetaError(String(err)), updatedAt: new Date(), ...forget });
     return 'failed';
   }
 }

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
+import { roleHasPermission } from '@bro-pics/shared';
+import { classifyMetaError } from '@bro-pics/shared/src/marketing/meta-capi';
 import { getAdminApp } from '../../../../lib/firebase-admin';
-import { requirePermission } from '../../../../lib/require-permission';
+import { getPermissionContext, requirePermission } from '../../../../lib/require-permission';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 import { adminApiError } from '../../../../lib/admin-api-error';
 
@@ -21,8 +23,11 @@ const toIso = (v: unknown): string | null => {
 export async function GET(request: Request): Promise<NextResponse> {
   const rl = checkRateLimit(request, 'staff');
   if (!rl.allowed) return NextResponse.json({ error: 'Too many requests, please try again shortly' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } });
-  const permission = await requirePermission(request, 'settings:read');
-  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Settings read access required');
+  const permission = await requirePermission(request, 'analytics:read');
+  if (!permission.ok) return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Reports access required');
+  // Links to orders only for staff who may open orders.
+  const ctx = await getPermissionContext(request);
+  const canSeeOrders = Boolean(ctx.authenticated && ctx.role && roleHasPermission(ctx.role, 'orders:read'));
 
   const db = getFirestore(getAdminApp());
   const [settingsSnap, recent] = await Promise.all([db.collection('settings').doc('marketing').get(), db.collection('metaEvents').orderBy('updatedAt', 'desc').limit(150).get()]);
@@ -33,10 +38,11 @@ export async function GET(request: Request): Promise<NextResponse> {
     return {
       id: d.id,
       event: e.kind === 'mirror' ? (e.eventName ?? 'Unknown') : 'Purchase',
-      orderId: e.orderId ?? null,
+      orderId: canSeeOrders ? (e.orderId ?? null) : null,
       status: e.status ?? 'unknown',
       reason: e.reason ?? null,
-      error: e.lastError ? e.lastError.replace(/access_token=[^&\s]+/g, 'access_token=***').slice(0, 300) : null,
+      // A safe category only; Meta's raw error text stays on the server.
+      error: classifyMetaError(e.lastError),
       attempts: e.attempts ?? 0,
       received: e.eventsReceived ?? null,
       test: e.test === true,

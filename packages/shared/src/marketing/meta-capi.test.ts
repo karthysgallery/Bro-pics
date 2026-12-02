@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildMirrorEvent, buildPurchaseEvent, capiSkipReason, isMirrorEventId, normalisePhone, sendCapiEvents, sha256, type CapiPurchaseInput } from './meta-capi';
+import { buildMirrorEvent, buildPurchaseEvent, capiSkipReason, classifyMetaError, isMirrorEventId, redactMetaError, normalisePhone, sendCapiEvents, sha256, type CapiPurchaseInput } from './meta-capi';
 
 const base: CapiPurchaseInput = {
   order: {
@@ -100,5 +100,20 @@ describe('browser events mirrored through the server', () => {
     });
     expect(e).toMatchObject({ event_name: 'AddToCart', event_id: 'atc_123e4567-e89b-42d3-a456-426614174000', action_source: 'website', custom_data: { currency: 'INR', value: 1198, contents: [{ id: 'p1', quantity: 2, item_price: 599 }] } });
     expect(JSON.stringify(e)).not.toContain('9000000001');
+  });
+});
+
+describe('Meta errors', () => {
+  it('secrets never survive redaction', () => {
+    for (const raw of ['x?access_token=EAAGabc123def456ghi&y', '{"access_token":"EAAGabc123def456ghi"}', 'Authorization: Bearer EAAGabc123def456ghi', 'token EAAGabc123def456ghi789']) {
+      expect(redactMetaError(raw)).not.toContain('abc123def456ghi');
+    }
+  });
+  it('staff see only a category', () => {
+    expect(classifyMetaError('Meta CAPI 400: Error validating access token: Session has expired')).toBe('token');
+    expect(classifyMetaError('Meta CAPI 400: Invalid parameter')).toBe('invalid_data');
+    expect(classifyMetaError('Meta CAPI 503: Service Unavailable')).toBe('meta_down');
+    expect(classifyMetaError('TypeError: fetch failed')).toBe('network');
+    expect(classifyMetaError(null)).toBeNull();
   });
 });

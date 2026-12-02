@@ -3,7 +3,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { buildPurchaseEvent, capiSkipReason, sendCapiEvents, type CapiItem, type CapiOrder } from '@bro-pics/shared/src/marketing/meta-capi';
+import { buildPurchaseEvent, capiSkipReason, redactMetaError, sendCapiEvents, type CapiItem, type CapiOrder } from '@bro-pics/shared/src/marketing/meta-capi';
 
 /**
  * Meta Conversions API: one server-side Purchase per paid order.
@@ -75,7 +75,7 @@ export async function processMetaPurchase(deps: MetaPurchaseDeps, orderId: strin
   } catch (err) {
     const last = claim.attempts >= MAX_ATTEMPTS;
     await ref.set(
-      { status: last ? 'failed_permanent' : 'failed', lastError: String(err).slice(0, 500), nextAttemptAt: new Date(Date.now() + 30 * 60_000 * claim.attempts), updatedAt: new Date() },
+      { status: last ? 'failed_permanent' : 'failed', lastError: redactMetaError(String(err)), nextAttemptAt: new Date(Date.now() + 30 * 60_000 * claim.attempts), updatedAt: new Date() },
       { merge: true }
     );
     return 'failed';

@@ -183,3 +183,26 @@ export function buildMirrorEvent(input: MirrorEventInput) {
     },
   };
 }
+
+/** Removes anything secret-looking (access tokens in query, JSON or Bearer form) before an error is stored or logged. */
+export function redactMetaError(text: string): string {
+  return text
+    .replace(/("?access_token"?\s*[:=]\s*"?)[A-Za-z0-9_\-.|]+/gi, '$1***')
+    .replace(/Bearer\s+[A-Za-z0-9_\-.]+/gi, 'Bearer ***')
+    .replace(/EAA[A-Za-z0-9]{10,}/g, '***')
+    .slice(0, 500);
+}
+
+export type MetaErrorKind = 'token' | 'rate_limit' | 'invalid_data' | 'meta_down' | 'network' | 'other';
+
+/** A stored Meta error turned into a safe category for staff screens (the raw text stays on the server). */
+export function classifyMetaError(text: string | null | undefined): MetaErrorKind | null {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  if (/access token|oauth|\b190\b|session has expired|permission/.test(t)) return 'token';
+  if (/\b429\b|\b613\b|\b80004\b|too many|rate limit/.test(t)) return 'rate_limit';
+  if (/meta capi 5\d\d|\b50[0-4]\b/.test(t)) return 'meta_down';
+  if (/meta capi 4\d\d|invalid parameter|\b100\b/.test(t)) return 'invalid_data';
+  if (/fetch failed|network|econn|enotfound|timeout|socket/.test(t)) return 'network';
+  return 'other';
+}
