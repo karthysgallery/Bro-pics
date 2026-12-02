@@ -20,7 +20,7 @@ const mockProduct = vi.fn();
 const mockRules = vi.fn(() => ({ docs: [] as Array<{ id: string; data: () => unknown }> }));
 const db = {
   collection: (name: string) =>
-    name === 'orders' ? ordersQuery : name === 'shippingRules' ? { get: () => mockRules() } : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) },
+    name === 'orders' ? ordersQuery : name === 'shippingRules' ? { get: () => mockRules(), limit: () => ({ get: () => mockRules() }) } : { doc: (id: string) => ({ get: () => mockProduct(name, id) ?? { exists: false } }) },
 } as never;
 
 import { computeOrderPricing } from './order-pricing';

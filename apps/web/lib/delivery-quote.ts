@@ -35,9 +35,9 @@ export async function quoteDeliveryForProduct(db: Firestore, productId: string, 
   const days = estimate ? { daysMin: estimate.estimatedDaysMin, daysMax: estimate.estimatedDaysMax } : {};
 
   const productSnap = await db.collection('products').doc(productId).get();
-  const product = (productSnap.exists ? productSnap.data() : {}) as { freeShipping?: boolean; categoryId?: string; isActive?: boolean };
-  // Only products on sale: nothing is said about hidden or archived ones.
-  if (!productSnap.exists || product.isActive === false) return { ok: false, reason: 'unknown_product', message: 'This product is not available.' };
+  const product = (productSnap.exists ? productSnap.data() : {}) as { freeShipping?: boolean; categoryId?: string; isActive?: boolean; status?: string };
+  // Only products on sale (same rule as the shop's other pages): the same answer for missing, hidden, draft or archived.
+  if (!productSnap.exists || product.isActive === false || product.status === 'draft' || product.status === 'archived') return { ok: false, reason: 'unknown_product', message: 'This product is not available.' };
   const [dirSnap, [settings, ruleSet]] = await Promise.all([db.collection('shippingServiceability').doc(pin).get().catch(() => null), rulesAndSettings(db)]);
   const directoryState = dirSnap?.exists ? ((dirSnap.data() as { state?: string }).state ?? null) : null;
   const candidates: string[] = directoryState ? [directoryState] : states;
