@@ -119,16 +119,23 @@ export async function getFeaturedReviews(limit: number): Promise<HomepageReview[
   const approved = snapshot.docs
     .map((doc) => serializeDoc(toPublicReview(doc.data() as Review)))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  const withPhotos = approved.filter((review) => review.media.length > 0);
-  const selected = (withPhotos.length > 0 ? withPhotos : approved).slice(0, limit);
 
-  const productIds = [...new Set(selected.map((r) => r.productId))];
+  // Only reviews of products customers can still buy: a review of an archived or removed product would link to a
+  // page that no longer exists.
+  const productIds = [...new Set(approved.map((r) => r.productId))];
   const productDocs = await Promise.all(productIds.map((id) => db.collection('products').doc(id).get()));
-  const slugById = new Map(
-    productDocs.filter((doc) => doc.exists).map((doc) => [doc.id, (doc.data() as Product).slug])
-  );
+  const slugById = new Map<string, string>();
+  for (const doc of productDocs) {
+    if (!doc.exists) continue;
+    const p = doc.data() as Product & { status?: string };
+    if (p.isActive === false || p.status === 'draft' || p.status === 'archived' || !p.slug) continue;
+    slugById.set(doc.id, p.slug);
+  }
+  const onSale = approved.filter((r) => slugById.has(r.productId));
+  const withPhotos = onSale.filter((review) => review.media.length > 0);
+  const selected = (withPhotos.length > 0 ? withPhotos : onSale).slice(0, limit);
 
-  return selected.map((review) => ({ ...review, productSlug: slugById.get(review.productId) ?? '' }));
+  return selected.map((review) => ({ ...review, productSlug: slugById.get(review.productId)! }));
 }
 
 export interface TrustVideo {
