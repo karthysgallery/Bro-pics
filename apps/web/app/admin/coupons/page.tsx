@@ -23,6 +23,7 @@ interface CouponFormState {
   name: string;
   description: string;
   autoApply: boolean;
+  showOnProductPage: boolean;
   firstOrderOnly: boolean;
   segments: OfferSegment[];
   excludedProductIds: string[];
@@ -37,17 +38,35 @@ const BLANK_COUPON: CouponFormState = {
   maxDiscountCap: undefined,
   perUserLimit: 1,
   usageLimit: undefined,
-  startsAt: new Date().toISOString().slice(0, 16),
-  endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+  startsAt: toLocalInput(new Date()),
+  endsAt: toLocalInput(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
   isActive: true,
   name: '',
   description: '',
   autoApply: false,
+  showOnProductPage: false,
   firstOrderOnly: false,
   segments: [],
   excludedProductIds: [],
   personalWindowMinutes: '',
 };
+
+/**
+ * A saved date (ISO text, or a Firestore timestamp sent as {_seconds}) as the date-time box's own local value. Local on
+ * purpose: the form saves the box's value as local time, so loading it any other way moved the dates on every edit.
+ */
+function toLocalInput(dateVal: unknown): string {
+  const ms =
+    dateVal && typeof dateVal === 'object' && '_seconds' in (dateVal as object)
+      ? (dateVal as { _seconds: number })._seconds * 1000
+      : typeof dateVal === 'string' || dateVal instanceof Date
+        ? new Date(dateVal).getTime()
+        : NaN;
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}
 
 function formatISTDate(dateVal: unknown): string {
   if (!dateVal) return '—';
@@ -140,12 +159,13 @@ export default function AdminCouponsPage() {
       maxDiscountCap: c.maxDiscountCap ? Math.round(c.maxDiscountCap / 100) : undefined,
       perUserLimit: c.perUserLimit || 1,
       usageLimit: c.usageLimit || undefined,
-      startsAt: c.startsAt ? new Date(c.startsAt).toISOString().slice(0, 16) : '',
-      endsAt: c.endsAt ? new Date(c.endsAt).toISOString().slice(0, 16) : '',
+      startsAt: toLocalInput(c.startsAt),
+      endsAt: toLocalInput(c.endsAt),
       isActive: c.isActive ?? true,
       name: c.name ?? '',
       description: c.description ?? '',
       autoApply: c.autoApply === true,
+      showOnProductPage: c.showOnProductPage === true,
       firstOrderOnly: c.firstOrderOnly === true,
       segments: c.segments ?? [],
       excludedProductIds: c.excludedProductIds ?? [],
@@ -185,6 +205,7 @@ export default function AdminCouponsPage() {
         name: form.name.trim() || undefined,
         description: form.description.trim() || undefined,
         autoApply: form.autoApply,
+        showOnProductPage: form.showOnProductPage,
         firstOrderOnly: form.firstOrderOnly,
         segments: form.segments,
         excludedProductIds: form.excludedProductIds,
@@ -318,9 +339,9 @@ export default function AdminCouponsPage() {
                   <tr key={c.code} className="hover:bg-field/30 transition-colors">
                     <td className="p-3 font-mono font-bold text-ink">
                       {c.code}
-                      {(c.autoApply || c.firstOrderOnly || (c.segments?.length ?? 0) > 0) && (
+                      {(c.autoApply || c.showOnProductPage || c.firstOrderOnly || (c.segments?.length ?? 0) > 0) && (
                         <span className="mt-1 block font-sans text-2xs font-normal text-ink/60">
-                          {[c.autoApply && 'Automatic', c.firstOrderOnly && 'First order', (c.segments?.length ?? 0) > 0 && `${c.segments!.length} group${c.segments!.length > 1 ? 's' : ''}`].filter(Boolean).join(', ')}
+                          {[c.autoApply && 'Automatic', c.showOnProductPage && 'On product pages', c.firstOrderOnly && 'First order', (c.segments?.length ?? 0) > 0 && `${c.segments!.length} group${c.segments!.length > 1 ? 's' : ''}`].filter(Boolean).join(', ')}
                         </span>
                       )}
                     </td>
@@ -498,6 +519,13 @@ export default function AdminCouponsPage() {
               <div>
                 <span className="text-xs font-bold text-ink block">Apply automatically</span>
                 <span className="text-2xs text-ink/60">Customers who qualify get it at checkout without typing the code. If several apply, the one that saves them most is used. Only one offer per order.</span>
+              </div>
+            </label>
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-line bg-field cursor-pointer">
+              <input type="checkbox" checked={form.showOnProductPage} onChange={(e) => setForm((prev) => ({ ...prev, showOnProductPage: e.target.checked }))} className="mt-0.5 rounded text-gold focus:ring-gold" data-testid="coupon-show-on-product" />
+              <div>
+                <span className="text-xs font-bold text-ink block">Show on product pages</span>
+                <span className="text-2xs text-ink/60">An offer card with the code and a Copy button on the products it applies to. Hidden from customers who cannot use it (for example returning customers, for a first-order offer). A countdown appears only for a personal time limit or when the offer ends within a week.</span>
               </div>
             </label>
             <label className="flex items-start gap-3 p-3 rounded-xl border border-line bg-field cursor-pointer">

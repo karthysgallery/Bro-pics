@@ -31,6 +31,8 @@ import { DEFAULT_APPEARANCE, DEFAULT_SITE_TEXT } from '@bro-pics/shared';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from '../../../../lib/firebase-admin';
 import { frameModelsForProductPage } from '../../../../lib/catalogue/frame-models';
+import { getProductPageFacts, EMPTY_PRODUCT_PAGE_FACTS } from '../../../../lib/product-page-facts';
+import { ProductPageFactsProvider } from '../../../../components/product/ProductPageFactsContext';
 
 const STATE_CODES: Record<string, string> = { 'Tamil Nadu': 'TN' };
 
@@ -118,6 +120,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
     getCalendarTemplates(product),
   ]);
   const siteText = await getSiteText().catch(() => DEFAULT_SITE_TEXT);
+  // Real facts shared by every visitor (bestseller, paid orders in the last day, this product's own delivery charge).
+  const pageFacts = await getProductPageFacts(getFirestore(getAdminApp()), product.id).catch(() => EMPTY_PRODUCT_PAGE_FACTS);
   const shippingSettings = await getShippingSettings().catch(() => null);
   // Which optional sections the admin has switched on (Admin > Appearance); all on by default.
   const show = (await getAppearanceSettings().catch(() => DEFAULT_APPEARANCE)).productPage;
@@ -181,9 +185,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
       </nav>
 
       {/* The fallback is the page the server renders for everyone (and for crawlers); the browser then applies ?edit= / ?variantId=. */}
-      <Suspense fallback={<ProductDetailClient {...detailProps} />}>
-        <ProductDetailWithUrlParams {...detailProps} />
-      </Suspense>
+      <ProductPageFactsProvider facts={pageFacts}>
+        <Suspense fallback={<ProductDetailClient {...detailProps} />}>
+          <ProductDetailWithUrlParams {...detailProps} />
+        </Suspense>
+      </ProductPageFactsProvider>
 
       {show.showTrustBar && (
         <>

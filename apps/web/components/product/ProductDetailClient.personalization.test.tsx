@@ -531,8 +531,9 @@ describe('ProductDetailClient — inline personalization', () => {
     );
     const input = (await screen.findByLabelText(/upload a photo/i)) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    const [url, init] = vi.mocked(fetch).mock.calls[0]!;
+    // The product page also asks for its offer card (/api/offers/product); only the upload matters here.
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => u === '/api/uploads')).toBe(true));
+    const [url, init] = vi.mocked(fetch).mock.calls.find(([u]) => u === '/api/uploads')!;
     expect(url).toBe('/api/uploads');
     expect((init as RequestInit).headers).toMatchObject({ Authorization: 'Bearer id-token-1', 'X-Session-Id': expect.any(String) });
   });

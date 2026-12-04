@@ -24,6 +24,7 @@ import { useComboFrame } from '../../lib/combo-frame-context';
 import { getOrCreateSessionId } from '../../lib/session-id';
 import type { Orientation } from '../../lib/orientation';
 import { BuyBox } from '../product/BuyBox';
+import { ProductRibbons } from '../product/ProductRibbons';
 import { CustomizerPreview } from './CustomizerPreview';
 import { DISPLAY_FRAME } from './frame-moulding';
 import { CustomizerControls } from './CustomizerControls';
@@ -472,7 +473,7 @@ function TemplateEditorSession({
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
         <div ref={previewRef} className="min-w-0 lg:self-stretch">
-        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} />
+        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} ribbon={<ProductRibbons badges={product.badges} price={selectedVariant.price} compareAtPrice={selectedVariant.compareAtPrice} />} />
         </div>
         <BuyBox
           product={product}

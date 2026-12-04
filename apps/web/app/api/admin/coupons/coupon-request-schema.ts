@@ -34,6 +34,7 @@ export const CreateCouponBodySchema = z
     autoApply: z.boolean().optional(),
     excludedProductIds: z.array(z.string()).max(500).optional(),
     personalWindowMinutes: z.number().int().min(1).max(10080).nullable().optional(),
+    showOnProductPage: z.boolean().optional(),
   })
   .strict()
   .refine((c) => new Date(c.endsAt) > new Date(c.startsAt), { message: 'The offer must end after it starts.', path: ['endsAt'] });

@@ -28,6 +28,7 @@ import { fontFamilyForKey, fontKeyForFamily } from '../../lib/text-personalizati
 import { saveDraft, loadDraft, clearDraft, type PersonalizationDraft } from '../../lib/personalization-draft';
 import { useToast } from '../ui/Toast';
 import { Gallery } from './Gallery';
+import { ProductRibbons } from './ProductRibbons';
 import { BuyBox } from './BuyBox';
 import { PersonalizationPreview, PersonalizationControls, type SlotState, type TextFieldValueMap } from '../editor/PersonalizationEditor';
 import type { TextFieldValue } from '../editor/TextFieldEditor';
@@ -1087,7 +1088,8 @@ export function ProductDetailClient({
     <div className={showInlineEditor ? 'grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-6 lg:gap-8 items-start' : 'grid md:grid-cols-2 gap-4 md:gap-5 md:items-start'}>
       {/* Desktop: the preview stays in view while the details on the right
           scroll past, then moves on with the page once the details end. */}
-      <div className="min-w-0 lg:sticky lg:top-24 lg:z-20 md:self-start">
+      <div className="relative min-w-0 lg:sticky lg:top-24 lg:z-20 md:self-start">
+      <ProductRibbons badges={product.badges} price={selectedVariant?.price ?? product.minPrice} compareAtPrice={selectedVariant?.compareAtPrice} />
       {showInlineEditor && selectedVariant ? (
         <PersonalizationPreview
           template={template}

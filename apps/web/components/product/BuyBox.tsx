@@ -23,6 +23,10 @@ import { HelpCallout } from './HelpCallout';
 import { useBusinessContact, whatsappLink } from '../../lib/business-contact';
 import { priceWithOffer, useFestiveOffer } from '../theme/FestiveOfferContext';
 import { PincodeChecker } from '../checkout/PincodeChecker';
+import { titleBadge } from '@bro-pics/shared';
+import { useProductPageFacts } from './ProductPageFactsContext';
+import { ProductOfferCard } from './ProductOfferCard';
+import { StockIndicator } from './StockIndicator';
 import { freeShippingPromise, useShippingSettings } from '../../lib/use-shipping-settings';
 
 const ORIENTATION_LABELS: Record<Orientation, string> = {
@@ -140,7 +144,16 @@ export function BuyBox({
   const comboFrame = useComboFrame();
   const shippingSettingsForPromise = useShippingSettings();
   // A free-shipping product ships free to every state (checked again at checkout on the server).
+  const facts = useProductPageFacts();
+  const pillBadge = titleBadge(product.badges);
   const shippingPromise = product.freeShipping ? 'Free shipping across India' : freeShippingPromise(shippingSettingsForPromise);
+  // A delivery rule made for this product alone (say ₹60 anywhere) replaces the shop-wide promise, which would be wrong here.
+  const deliveryPromise =
+    facts.deliveryCharge === null
+      ? shippingPromise
+      : facts.deliveryCharge === 0
+        ? 'Free delivery across India'
+        : `Delivery ${formatPaise(facts.deliveryCharge)} anywhere in India`;
 
   // Options are scoped to the current orientation + the other dimension's
   // current selection, so the user can never click into a combination that
@@ -314,11 +327,11 @@ export function BuyBox({
 
   return (
     <div className="rounded-3xl bg-field border border-line/80 p-6 lg:p-7 shadow-xs flex flex-col justify-start">
-      {/* Figma Bestseller / Featured Badge */}
-      {(product.isFeatured || (product.badges && product.badges.length > 0)) && (
+      {/* The admin's own badge (never a made-up "best-seller"; a typed-in percentage is left to the real worked-out one on the picture). */}
+      {pillBadge && (
         <div className="mb-2.5">
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold text-[#92400E] bg-[#FDE68A]">
-            {product.badges?.[0] || 'best-seller'}
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold text-accent-dark bg-tint">
+            {pillBadge}
           </span>
         </div>
       )}
@@ -348,6 +361,11 @@ export function BuyBox({
               )}
             </div>
             <p className="text-xs text-ink/50 mt-0.5">{text.priceNote}</p>
+            {facts.ordersLast24h > 0 && (
+              <p className="mt-1.5 text-xs text-ink/70" data-testid="recent-orders">
+                <span className="font-semibold text-burgundy">{facts.ordersLast24h} {facts.ordersLast24h === 1 ? 'order' : 'orders'}</span> in the last 24 hours
+              </p>
+            )}
             {offer && (
               <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent/[0.07] px-3 py-1.5 text-xs text-accent" data-testid="festive-offer-price">
                 <svg viewBox="0 0 24 20" className="h-4 w-4 shrink-0" aria-hidden="true">
@@ -359,6 +377,7 @@ export function BuyBox({
                 </span>
               </p>
             )}
+            <ProductOfferCard productId={product.id} onSale={Boolean(compareAtPrice && compareAtPrice > price)} />
           </>
         )}
       </div>
@@ -397,6 +416,8 @@ export function BuyBox({
           swatches={Object.fromEntries(frameModels.map((m) => [m.name, { imageUrl: m.image?.url, hex: m.colourHex, borderPx: m.image?.borderPx, widthPx: m.image?.widthPx }]))}
         />
       </div>
+
+      <StockIndicator variant={selectedVariant} />
 
       {glitter && (
         <div className="my-3" data-testid="finish-choice">
@@ -445,8 +466,8 @@ export function BuyBox({
         </p>
         <p className="text-2xs text-ink/50">
           {selectedVariant?.sku ? `SKU ${selectedVariant.sku}` : ''}
-          {selectedVariant?.sku && shippingPromise ? ' · ' : ''}
-          {shippingPromise}
+          {selectedVariant?.sku && deliveryPromise ? ' · ' : ''}
+          {deliveryPromise}
         </p>
         <div className="pt-1 border-t border-line/60">
           <PincodeChecker productId={product.id} />
@@ -524,7 +545,12 @@ export function BuyBox({
       {/* Sticky Mobile Bottom CTA Bar */}
       <div data-mobile-cta className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-paper/95 backdrop-blur-md border-t border-line px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
         <div className="min-w-0">
-          <div className="text-xs font-bold text-ink truncate">{comboFrame ? comboFrame.label : `Total ${formatPaise(price * quantity)}`}</div>
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="text-sm font-bold text-ink truncate">{comboFrame ? comboFrame.label : `Total ${formatPaise(price * quantity)}`}</span>
+            {!comboFrame && compareAtPrice && compareAtPrice > price && (
+              <span className="text-2xs text-ink/45 line-through shrink-0" data-testid="sticky-compare-price">{formatPaise(compareAtPrice * quantity)}</span>
+            )}
+          </div>
           <div className="text-3xs text-ink/60 truncate">{selectedSize || 'Standard'} · {selectedColour || 'Default'}</div>
         </div>
         {showBuyNow && (

@@ -1,12 +1,20 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback, useState } from 'react';
 import { isSafeHref } from '@bro-pics/shared';
+import { endLabel, useTimeLeft } from '../offers/LiveCountdown';
 
 interface AnnouncementBarProps {
   text?: string;
   link?: string;
   speed?: number;
+  /** 'flash': deep burgundy with gold, for a running sale. */
+  tone?: 'standard' | 'flash';
+  /** The real end of what the bar announces: "Offer ends in …" counts down to it, and after it the bar falls back. */
+  endsAt?: string;
+  /** The always-true line shown once the announced offer has ended. */
+  fallbackText?: string;
 }
 
 // Only the always-true line. Pages normally pass real text (admin setting or
@@ -24,24 +32,37 @@ function parseAnnouncementSegments(rawText: string): string[] {
 export function AnnouncementBar({
   text,
   link,
+  tone = 'standard',
+  endsAt,
+  fallbackText,
 }: AnnouncementBarProps) {
-  const displayText = text && text.trim().length > 0 ? text : DEFAULT_ANNOUNCEMENT;
-  const segments = parseAnnouncementSegments(displayText);
+  const [ended, setEnded] = useState(false);
+  const onEnd = useCallback(() => setEnded(true), []);
+  const left = useTimeLeft(endsAt ?? null, onEnd);
+  // Once the announced offer is over, its message (and the sale colours) go, and the always-true line comes back.
+  const over = Boolean(endsAt) && ended;
+  const shownText = over ? fallbackText : text;
+  const flash = tone === 'flash' && !over;
+  const displayText = shownText && shownText.trim().length > 0 ? shownText : DEFAULT_ANNOUNCEMENT;
+  const segments = [...parseAnnouncementSegments(displayText), ...(endsAt && !over && left ? [`Offer ends in ${left}`] : [])];
+  const label = endsAt && !over ? `${displayText}. Offer ends ${endLabel(endsAt)}` : displayText;
+  if (over) link = undefined;
   const repeatCount = Math.max(2, Math.ceil(8 / segments.length));
   const items = Array.from({ length: repeatCount }, () => segments).flat();
 
   const content = (
     <div
       role="img"
-      aria-label={displayText}
-      className="w-full h-8 sm:h-8.5 flex items-center overflow-hidden bg-ink"
+      aria-label={label}
+      className={`w-full h-8 sm:h-8.5 flex items-center overflow-hidden ${flash ? 'bg-burgundy' : 'bg-ink'}`}
+      data-tone={flash ? 'flash' : 'standard'}
     >
       <div className="flex w-max animate-announcement-marquee" aria-hidden="true">
         {/* Track Group 1 */}
         <div className="flex items-center shrink-0">
           {items.map((item, idx) => (
             <span key={`g1-${idx}`} className="inline-flex items-center">
-              <span className="px-3.5 sm:px-4 text-[11.5px] sm:text-[12px] font-medium tracking-[0.18em] uppercase text-[#f3e6cf] whitespace-nowrap">
+              <span className={`px-3.5 sm:px-4 text-[11.5px] sm:text-[12px] font-medium tracking-[0.18em] uppercase whitespace-nowrap ${item.startsWith('Offer ends in') ? 'text-gold tabular-nums font-bold' : flash ? 'text-white' : 'text-[#f3e6cf]'}`}>
                 {item}
               </span>
               <span
@@ -58,7 +79,7 @@ export function AnnouncementBar({
         <div className="flex items-center shrink-0">
           {items.map((item, idx) => (
             <span key={`g2-${idx}`} className="inline-flex items-center">
-              <span className="px-3.5 sm:px-4 text-[11.5px] sm:text-[12px] font-medium tracking-[0.18em] uppercase text-[#f3e6cf] whitespace-nowrap">
+              <span className={`px-3.5 sm:px-4 text-[11.5px] sm:text-[12px] font-medium tracking-[0.18em] uppercase whitespace-nowrap ${item.startsWith('Offer ends in') ? 'text-gold tabular-nums font-bold' : flash ? 'text-white' : 'text-[#f3e6cf]'}`}>
                 {item}
               </span>
               <span

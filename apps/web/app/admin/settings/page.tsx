@@ -44,11 +44,17 @@ interface SeoSettings {
 }
 
 interface AnnouncementBarSettings {
-  message: string;
-  linkUrl?: string;
-  linkText?: string;
+  text: string;
+  link: string;
   isActive: boolean;
+  tone: 'standard' | 'flash';
+  /** India time, as the date-time box shows it ("2026-12-10T23:59"); '' for no end. */
+  endsAtIst: string;
 }
+
+const IST_MS = 5.5 * 3600_000;
+const isoToIst = (iso: unknown): string => (typeof iso === 'string' && !Number.isNaN(Date.parse(iso)) ? new Date(Date.parse(iso) + IST_MS).toISOString().slice(0, 16) : '');
+const istToIso = (local: string): string | null => (local ? new Date(`${local}:00+05:30`).toISOString() : null);
 
 export default function AdminSettingsPage() {
   const { user } = useAuth();
@@ -99,10 +105,11 @@ export default function AdminSettingsPage() {
   });
 
   const [announcement, setAnnouncement] = useState<AnnouncementBarSettings>({
-    message: '',
-    linkUrl: '',
-    linkText: '',
+    text: '',
+    link: '',
     isActive: false,
+    tone: 'standard',
+    endsAtIst: '',
   });
 
   // Fetch all settings
@@ -122,6 +129,7 @@ export default function AdminSettingsPage() {
         seoRes,
         returnsRes,
         policyFactsRes,
+        announcementRes,
       ] = await Promise.all([
         fetch('/api/admin/settings/store', { headers }),
         fetch('/api/admin/settings/shipping', { headers }),
@@ -131,6 +139,7 @@ export default function AdminSettingsPage() {
         fetch('/api/admin/settings/seo', { headers }),
         fetch('/api/admin/settings/returns', { headers }),
         fetch('/api/admin/settings/policyFacts', { headers }),
+        fetch('/api/admin/settings/announcement-bar', { headers }),
       ]);
 
       const failed: Partial<Record<SettingsTab, boolean>> = {
@@ -140,8 +149,22 @@ export default function AdminSettingsPage() {
         gst: !gstRes.ok,
         payments: !payRes.ok,
         seo: !seoRes.ok,
+        announcement: !announcementRes.ok,
       };
       setLoadFailed(failed);
+
+      if (announcementRes.ok) {
+        const a = ((await announcementRes.json()) as { announcementBar?: Record<string, unknown> | null }).announcementBar;
+        if (a) {
+          setAnnouncement({
+            text: typeof a.text === 'string' ? a.text : '',
+            link: typeof a.link === 'string' ? a.link : '',
+            isActive: a.isActive !== false,
+            tone: a.tone === 'flash' ? 'flash' : 'standard',
+            endsAtIst: isoToIst(a.endsAt),
+          });
+        }
+      }
 
       if (storeRes.ok) {
         const d = await storeRes.json();
@@ -391,7 +414,13 @@ export default function AdminSettingsPage() {
         const res = await fetch('/api/admin/settings/announcement-bar', {
           method: 'PATCH',
           headers,
-          body: JSON.stringify(announcement),
+          body: JSON.stringify({
+            text: announcement.text.trim(),
+            link: announcement.link.trim() || null,
+            isActive: announcement.isActive,
+            tone: announcement.tone,
+            endsAt: istToIso(announcement.endsAtIst),
+          }),
         });
         if (!res.ok) throw new Error('Failed to save announcement bar');
       }
@@ -825,44 +854,59 @@ export default function AdminSettingsPage() {
               <FormField label="Announcement Message" required>
                 <input
                   type="text"
-                  value={announcement.message}
+                  value={announcement.text}
                   onChange={(e) => {
-                    setAnnouncement((p) => ({ ...p, message: e.target.value }));
+                    setAnnouncement((p) => ({ ...p, text: e.target.value }));
                     setIsDirty(true);
                   }}
-                  placeholder="Free Standard Delivery on all orders above ₹1,499!"
+                  placeholder="FLASH SALE – Flat 50% OFF • Free shipping across Tamil Nadu"
                   className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:border-gold focus:outline-none"
                   required
                 />
+                <p className="mt-1 text-2xs text-ink/55">Separate messages with • (they scroll one after another). Only write what is true for every product.</p>
               </FormField>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField label="Action Link Text (Optional)">
-                  <input
-                    type="text"
-                    value={announcement.linkText || ''}
+                <FormField label="Style">
+                  <select
+                    value={announcement.tone}
                     onChange={(e) => {
-                      setAnnouncement((p) => ({ ...p, linkText: e.target.value }));
+                      setAnnouncement((p) => ({ ...p, tone: e.target.value === 'flash' ? 'flash' : 'standard' }));
                       setIsDirty(true);
                     }}
-                    placeholder="e.g. Shop Now"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:border-gold focus:outline-none"
-                  />
+                  >
+                    <option value="standard">Standard (dark)</option>
+                    <option value="flash">Flash sale (burgundy and gold)</option>
+                  </select>
                 </FormField>
 
-                <FormField label="Action Link URL (Optional)">
+                <FormField label="Offer ends at (India time, optional)">
                   <input
-                    type="text"
-                    value={announcement.linkUrl || ''}
+                    type="datetime-local"
+                    value={announcement.endsAtIst}
                     onChange={(e) => {
-                      setAnnouncement((p) => ({ ...p, linkUrl: e.target.value }));
+                      setAnnouncement((p) => ({ ...p, endsAtIst: e.target.value }));
                       setIsDirty(true);
                     }}
-                    placeholder="e.g. /products"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink font-mono focus:border-gold focus:outline-none"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:border-gold focus:outline-none"
                   />
+                  <p className="mt-1 text-2xs text-ink/55">Set this only when the offer really ends then. The bar shows &ldquo;Offer ends in …&rdquo; and stops showing this message after it.</p>
                 </FormField>
               </div>
+
+              <FormField label="Link when tapped (optional)">
+                <input
+                  type="text"
+                  value={announcement.link}
+                  onChange={(e) => {
+                    setAnnouncement((p) => ({ ...p, link: e.target.value }));
+                    setIsDirty(true);
+                  }}
+                  placeholder="e.g. /category/collage-frames"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink font-mono focus:border-gold focus:outline-none"
+                />
+              </FormField>
             </div>
           )}
         </div>

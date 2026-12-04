@@ -20,6 +20,9 @@ body { font-variant-numeric: lining-nums; }
   --color-gold-deep: 176 138 84;
   --color-accent: 122 90 46;
   --color-accent-dark: 78 57 32;
+  /* Deep burgundy / maroon: offer bar, offer card, countdown and product ribbons. */
+  --color-burgundy: 110 31 43;
+  --color-burgundy-deep: 82 22 32;
 }
 
 /* Corners: gently rounded, never bubbly, on the shop (Admin > Appearance can choose another style). */
@@ -657,6 +660,8 @@ details > summary::-webkit-details-marker {
    button above it so the two never overlap. */
 @media (max-width: 767px) {
   body:has([data-mobile-cta]) .wa-fab { bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+  /* Room under the last section so the sticky bar never covers it. */
+  body:has([data-mobile-cta]) { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
 }
 
 /* WhatsApp button: a soft ring that breathes out every few seconds, so it reads as "live" without moving. */

@@ -19,6 +19,17 @@ import { logger } from '@bro-pics/shared';
  * announcement bar is one small config, not a resource with independently
  * PATCHable fields, so the admin form always submits all three together.
  */
+/** The saved announcement, for the Admin form (it used to open empty every time). */
+export async function GET(request: Request): Promise<NextResponse> {
+  const permission = await requirePermission(request, 'settings:read');
+  if (!permission.ok) {
+    return adminApiError(permission.status, permission.status === 401 ? 'unauthenticated' : 'forbidden', 'Settings read access required');
+  }
+  const snap = await getFirestore(getAdminApp()).collection('settings').doc('announcementBar').get();
+  const parsed = UpdateAnnouncementBarBodySchema.safeParse(snap.exists ? snap.data() : null);
+  return NextResponse.json({ announcementBar: parsed.success ? parsed.data : null }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export async function PATCH(request: Request): Promise<NextResponse> {
   const rateLimit = checkRateLimit(request, 'staff');
   if (!rateLimit.allowed) {
@@ -54,7 +65,7 @@ export async function PATCH(request: Request): Promise<NextResponse> {
     action: 'settings.announcement_bar_update',
     resource: 'settings',
     resourceId: 'announcementBar',
-    details: { isActive: body.isActive },
+    details: { isActive: body.isActive, tone: body.tone, endsAt: body.endsAt },
   }).catch((error) => logger.error('Failed to write audit log', { error: String(error) }));
 
   return NextResponse.json({ announcementBar: body }, { status: 200 });

@@ -42,6 +42,8 @@ export const CouponSchema = z.object({
    * beyond the offer's own end time.
    */
   personalWindowMinutes: z.number().int().min(1).max(10080).nullable().optional(),
+  /** Advertised on the product pages it applies to (the offer card with the code and a Copy button). */
+  showOnProductPage: z.boolean().optional(),
 });
 
 export type Coupon = z.infer<typeof CouponSchema>;

@@ -19,6 +19,8 @@ const config: Config = {
         'gold-deep': 'rgb(var(--color-gold-deep) / <alpha-value>)', // Gold hover/pressed
         accent: 'rgb(var(--color-accent) / <alpha-value>)',         // Links, focus ring
         'accent-dark': 'rgb(var(--color-accent-dark) / <alpha-value>)',
+        burgundy: 'rgb(var(--color-burgundy) / <alpha-value>)',             // Offers, countdown, ribbons
+        'burgundy-deep': 'rgb(var(--color-burgundy-deep) / <alpha-value>)',
         alert: '#A35A08',      // Errors — deepened gold (no red in palette)
 
         // Admin-only legacy tokens (do NOT use in storefront)

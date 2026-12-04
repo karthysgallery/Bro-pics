@@ -2,10 +2,15 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from './firebase-admin';
 import { parseBusinessProfile, parseReturnsSettings, parseStateShipping, type PublicBusinessDetails, type ReturnsSettings, ThemeSettingsSchema, defaultThemeSettings, resolveAppearance, resolveSiteText, type Appearance, upgradeThemeSettings, type SiteText, type StateShippingSettings, type ThemeSettings } from '@bro-pics/shared';
 
-export async function getAnnouncementBarSettings(): Promise<{
+export interface AnnouncementBarSettings {
   text: string;
   link?: string;
-} | null> {
+  tone?: 'standard' | 'flash';
+  /** The real end of what the bar announces (ISO): counted down, and the message stops after it. */
+  endsAt?: string;
+}
+
+export async function getAnnouncementBarSettings(now: Date = new Date()): Promise<AnnouncementBarSettings | null> {
   const db = getFirestore(getAdminApp());
   const doc = await db.collection('settings').doc('announcementBar').get();
   if (!doc.exists) return null;
@@ -17,10 +22,15 @@ export async function getAnnouncementBarSettings(): Promise<{
   // absent (a doc written before this field existed) still means "on",
   // same default `UpdateAnnouncementBarBodySchema` uses.
   if (data.isActive === false) return null;
+  // An offer that has ended is no longer announced.
+  const endsAt = typeof data.endsAt === 'string' && !Number.isNaN(Date.parse(data.endsAt)) ? data.endsAt : undefined;
+  if (endsAt && Date.parse(endsAt) <= now.getTime()) return null;
 
   return {
     text: data.text,
     ...(typeof data.link === 'string' && data.link.length > 0 && { link: data.link }),
+    ...(data.tone === 'flash' && { tone: 'flash' as const }),
+    ...(endsAt && { endsAt }),
   };
 }
 

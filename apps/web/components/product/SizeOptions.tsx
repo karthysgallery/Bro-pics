@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { paperSizeName, type Variant } from '@bro-pics/shared';
+import { paperSizeName, type Variant, realSavingPercent } from '@bro-pics/shared';
 import { formatPaise } from '../../lib/format-price';
 import { mostLovedSize } from '../../lib/size-merchandising';
 import { SizeChart } from './SizeChart';
@@ -63,7 +63,8 @@ export function SizeOptions({ variants, sizes, selectedSize, selectedColour, onS
           const name = variant ? sizeName(variant) : { paper: null, inches: size };
           const price = variant?.price ?? null;
           const was = variant?.compareAtPrice && price !== null && variant.compareAtPrice > price ? variant.compareAtPrice : null;
-          const off = was && price !== null ? Math.round(((was - price) / was) * 100) : 0;
+          // Rounded down (same rule as the picture's ribbon), so the saving is never overstated.
+          const off = was && price !== null ? realSavingPercent(price, was) : 0;
           const isLoved = size === loved;
           return (
             <button

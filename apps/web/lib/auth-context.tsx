@@ -44,3 +44,8 @@ export function useAuth(): AuthContextValue {
   }
   return context;
 }
+
+/** Like useAuth, but null outside an AuthProvider (for optional extras that must never break a page or a test). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
+}

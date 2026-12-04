@@ -12,7 +12,7 @@ import { MetaPixel } from '../components/meta/MetaPixel';
 import { getMarketingSettings } from '../lib/firestore-campaigns';
 import { getActiveCategories } from '../lib/firestore-categories';
 import { getLiveLegalSlugs } from '../lib/firestore-content';
-import { getBusinessDetails, getAnnouncementBarSettings, getHeaderSettings, getFooterSettings, getStoreSettings, getThemeSettings, getSeoSettings, getSiteText } from '../lib/firestore-settings';
+import { type AnnouncementBarSettings, getBusinessDetails, getAnnouncementBarSettings, getHeaderSettings, getFooterSettings, getStoreSettings, getThemeSettings, getSeoSettings, getSiteText } from '../lib/firestore-settings';
 import { SiteTextProvider } from '../components/layout/SiteTextContext';
 import { DEFAULT_SITE_TEXT, type SiteText } from '@bro-pics/shared';
 import { activeThemeOffer, themeCssVariables, type StoreTheme } from '@bro-pics/shared';
@@ -168,7 +168,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     console.error('Failed to load categories for navigation:', error);
   }
 
-  let announcementBar: { text: string; link?: string } | null = null;
+  let announcementBar: AnnouncementBarSettings | null = null;
   try {
     announcementBar = await getAnnouncementBarSettings();
   } catch (error) {

@@ -9,6 +9,7 @@ import { findCouponByCode, listAutoApplyCoupons } from './coupon-lookup';
 import { categoryParents, loadShippingRules } from './shipping-rules-loader';
 import { loadCustomerOfferFacts } from './customer-offer-facts';
 import { computeEligibleSubtotal } from './coupon-eligibility';
+import { startPersonalWindow } from './offer-windows';
 import {
   priceCartLines,
   calculateSubtotal,
@@ -355,16 +356,4 @@ export async function computeOrderPricing(
     : [];
 
   return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin, shippingRules, shippingMode };
-}
-
-/** When this customer's personal window for a coupon started (created once, in a transaction, on first use). */
-async function startPersonalWindow(db: Firestore, code: string, customerKey: string, now: Date): Promise<Date> {
-  const ref = db.collection('offerWindows').doc(`${code}_${customerKey}`.replace(/[^A-Za-z0-9_-]/g, '_'));
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const started = snap.exists ? (snap.data() as { startedAt?: string }).startedAt : undefined;
-    if (started && !Number.isNaN(Date.parse(started))) return new Date(started);
-    tx.set(ref, { code, customerKey, startedAt: now.toISOString() });
-    return now;
-  });
 }

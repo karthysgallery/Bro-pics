@@ -70,3 +70,9 @@ export async function listAutoApplyCoupons(db: Firestore, now: Date = new Date()
     .map(parseCouponDoc)
     .filter((c): c is Coupon => c !== null && c.isActive !== false && !c.assignedUserId && c.startsAt <= now && c.endsAt >= now);
 }
+
+/** Coupons the admin marked "show on product pages". Which product and customer they suit is decided by the caller. */
+export async function listProductPageCoupons(db: Firestore): Promise<Coupon[]> {
+  const snapshot = await db.collection('coupons').where('showOnProductPage', '==', true).limit(50).get();
+  return snapshot.docs.map(parseCouponDoc).filter((c): c is Coupon => c !== null);
+}

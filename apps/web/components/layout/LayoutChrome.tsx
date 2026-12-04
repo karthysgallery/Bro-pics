@@ -20,7 +20,7 @@ import { FestiveHanging } from '../theme/FestiveHanging';
 
 interface LayoutChromeProps {
   categories: Category[];
-  announcementBar?: { text: string; link?: string } | null;
+  announcementBar?: { text: string; link?: string; tone?: 'standard' | 'flash'; endsAt?: string } | null;
   headerSettings?: { navLinks: { label: string; href: string }[]; showCategories?: boolean; logoMediaId?: string | null } | null;
   footerSettings?: {
     columns: { title: string; links: { label: string; href: string }[] }[];
@@ -86,6 +86,9 @@ export function LayoutChrome({
         <AnnouncementBar
           text={themeDecor?.bannerText || announcementBar?.text || defaultAnnouncement}
           link={themeDecor?.bannerText ? themeDecor.bannerLink : announcementBar?.link}
+          tone={themeDecor?.bannerText ? 'standard' : announcementBar?.tone}
+          endsAt={themeDecor?.bannerText ? undefined : announcementBar?.endsAt}
+          fallbackText={defaultAnnouncement}
         />
         <Header
           categories={categories}

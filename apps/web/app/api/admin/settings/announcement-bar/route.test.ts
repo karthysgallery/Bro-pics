@@ -61,7 +61,7 @@ describe('PATCH /api/admin/settings/announcement-bar', () => {
     mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
     const response = await PATCH(makeRequest(validBody));
     expect(response.status).toBe(200);
-    expect(mockSet).toHaveBeenCalledWith({ text: 'Free shipping over ₹1500', link: null, isActive: true });
+    expect(mockSet).toHaveBeenCalledWith({ text: 'Free shipping over ₹1500', link: null, isActive: true, tone: 'standard', endsAt: null });
   });
 
   it('writes an audit log entry on success', async () => {
@@ -71,6 +71,20 @@ describe('PATCH /api/admin/settings/announcement-bar', () => {
       expect.anything(),
       expect.objectContaining({ actorUid: 'admin_1', action: 'settings.announcement_bar_update', resource: 'settings', resourceId: 'announcementBar' })
     );
+  });
+
+  it('saves the flash style and a real end time', async () => {
+    mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
+    const body = { text: 'FLASH SALE – Flat 50% OFF', link: null, isActive: true, tone: 'flash', endsAt: '2026-12-10T18:30:00.000Z' };
+    const response = await PATCH(makeRequest(body));
+    expect(response.status).toBe(200);
+    expect(mockSet).toHaveBeenCalledWith(body);
+  });
+
+  it('rejects an end time that is not a date', async () => {
+    mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
+    const response = await PATCH(makeRequest({ ...validBody, endsAt: 'tomorrow' }));
+    expect(response.status).toBe(400);
   });
 
   it('returns 429 and does not touch Firestore when rate-limited', async () => {

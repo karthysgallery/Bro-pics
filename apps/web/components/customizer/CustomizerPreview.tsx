@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import { withPad } from './calendar-pad';
 import { useEffect, useRef, useState } from 'react';
 import { canvasPrintWidthIn, MAX_SCALE, type Variant } from '@bro-pics/shared';
@@ -39,6 +41,8 @@ interface CustomizerPreviewProps {
    * only the product's own pictures are shown, never a picture made from the customer's photos.
    */
   previewHidden?: boolean;
+  /** Ribbons over the picture's corner (Bestseller, real % off). They never take clicks. */
+  ribbon?: ReactNode;
 }
 
 function ToolButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
@@ -61,7 +65,7 @@ function ToolButton({ icon, label, onClick, disabled }: { icon: IconName; label:
  * (editable) and the same design framed in a bedroom, a hall and on a table.
  * Until the first photo is added every view shows the product's own picture.
  */
-export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst, previewHidden = false, calendarPad = null }: CustomizerPreviewProps) {
+export function CustomizerPreview({ customizer, variant, onRequestPhoto, defaultImageUrl = null, productTitle = 'Your design', frameLook = null, photos = [], glitter = false, samples = [], editRequest = 0, onDoneEditing, views, photosAfterFirst, previewHidden = false, calendarPad = null, ribbon = null }: CustomizerPreviewProps) {
   const { template, state, activeSlotId } = customizer;
   const [view, setView] = useState<GalleryViewId>('plain');
   const [roomImage, setRoomImage] = useState<string | null>(null);
@@ -119,7 +123,8 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
 
   if (previewHidden) {
     return (
-      <div ref={rootRef} className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">
+      <div ref={rootRef} className="relative flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">
+      {ribbon}
         <PreviewGallery
           defaultImageUrl={defaultImageUrl}
           personalizedImageUrl={null}
@@ -142,7 +147,8 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
   }
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">
+    <div ref={rootRef} className="relative flex flex-col gap-3 rounded-2xl border border-line bg-paper p-3 md:p-4 lg:sticky lg:top-24 lg:z-20">
+      {ribbon}
       {editing && (
         <div className="flex items-center justify-end">
           <div className="flex items-center">
