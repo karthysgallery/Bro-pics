@@ -218,13 +218,15 @@ export default function AdminCouponsPage() {
       }
 
       if (editingCoupon) {
+        // The code is the coupon's id (in the URL), not an editable field: the update API rejects it in the body.
+        const { code: _code, ...updatePayload } = payload;
         const res = await fetch(`/api/admin/coupons/${editingCoupon.code}`, {
           method: 'PATCH',
           headers: {
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(updatePayload),
         });
         if (!res.ok) {
           const errData = await res.json();

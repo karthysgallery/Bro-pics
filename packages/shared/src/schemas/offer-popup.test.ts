@@ -17,5 +17,7 @@ describe('offer popup wording comes from the coupon', () => {
     expect(d).toMatchObject({ enabled: false, couponCode: 'JUSTFORYOU', headline: 'Just for You!', frequencyHours: 24 });
     expect(parseOfferPopupSettings({ enabled: true, couponCode: 'justforyou' }).couponCode).toBe('JUSTFORYOU');
     expect(parseOfferPopupSettings({ enabled: true, ctaHref: 'https://evil.example' }).enabled).toBe(false);
+    expect(parseOfferPopupSettings({ enabled: true, ctaHref: '//evil.example' }).enabled).toBe(false);
+    expect(parseOfferPopupSettings({ enabled: true, ctaHref: '/offers/flat-50' }).enabled).toBe(true);
   });
 });

@@ -14,7 +14,8 @@ export const OfferPopupSettingsSchema = z.object({
   message: z.string().trim().max(160).default('Discover special savings on your favourite photo frames and personalized gifts.'),
   /** Where "Explore frames" goes (a page of this shop). */
   ctaLabel: z.string().trim().min(1).max(30).default('Explore frames'),
-  ctaHref: z.string().trim().regex(/^\/[A-Za-z0-9/_?=&.-]*$/, 'Use a page of this shop, starting with /').max(200).default('/photo-frames'),
+  // One leading slash only: "//host" is another website to a browser.
+  ctaHref: z.string().trim().regex(/^\/(?!\/)[A-Za-z0-9/_?=&.-]*$/, 'Use a page of this shop, starting with /').max(200).default('/photo-frames'),
   /** Shown again to the same visitor only after this many hours (closing it or copying the code counts as seen). */
   frequencyHours: z.number().int().min(1).max(720).default(24),
   /** Seconds after the page opens. */
