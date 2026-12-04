@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
-import { logger, calendarOffer, calculateCouponDiscount, checkCustomerEligibility, personalWindowEnd, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
+import { logger, calendarOffer, calculateCouponDiscount, qtyTierDiscount, checkCustomerEligibility, personalWindowEnd, couponNeedsCustomerFacts, glitterOffer, parseOfferSegmentSettings, type Coupon, type CustomerOfferFacts, type OfferSegmentSettings, parseShippingRule, parseShippingRuleConfig, resolveShipping, resolveShippingRules, splitGstFromInclusiveTotal, type AppliedShippingRule, type DeliveryMethod, type ShippingBasis, type ShippingFailure, type ShippingAddress, type ShippingRule, type ShippingUnit } from '@bro-pics/shared';
 import { getShippingSettings, getGstSettings } from './firestore-settings';
 import { findVariantById } from './variant-lookup';
 import { isComboLine, priceComboLines, type PricedCombo } from './combo-pricing';
@@ -297,12 +297,26 @@ export async function computeOrderPricing(
         windowEnd = end;
       }
     }
-    const eligibleSubtotal = await computeEligibleSubtotal(db, couponLines, found);
+    // Frame-count pricing (qtyTiers) prices its own products; the coupon's normal rule covers the rest of the cart.
+    const tiers = found.qtyTiers;
+    const tierIds = new Set(tiers?.productIds ?? []);
+    const regularLines = tiers ? couponLines.filter((line) => !tierIds.has(line.productId)) : couponLines;
+    const eligibleSubtotal = await computeEligibleSubtotal(db, regularLines, found);
     const result = calculateCouponDiscount(eligibleSubtotal, found, now, userId);
     if (!result.valid) return { ok: false, reason: result.reason ?? 'invalid' };
+    let discountPaise = result.discountPaise;
+    if (tiers && found.type !== 'free_ship') {
+      const tierLines = couponLines.filter((line) => tierIds.has(line.productId));
+      if (tierLines.length > 0) {
+        const key = (await customerFacts())?.customerKey ?? null;
+        discountPaise += qtyTierDiscount(tierLines, tiers, found.code, key).discountPaise;
+        const couponSubtotal = couponLines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+        discountPaise = Math.min(discountPaise, couponSubtotal);
+      }
+    }
     const freeShipping = found.type === 'free_ship';
-    if (!freeShipping && result.discountPaise === 0) return { ok: false, reason: 'nothing_eligible' };
-    return { ok: true, discount: result.discountPaise, freeShipping, ...(windowEnd && { windowEnd }) };
+    if (!freeShipping && discountPaise === 0) return { ok: false, reason: 'nothing_eligible' };
+    return { ok: true, discount: discountPaise, freeShipping, ...(windowEnd && { windowEnd }) };
   };
   const applyOutcome = (found: Coupon, r: { discount: number; freeShipping: boolean; windowEnd?: Date }, auto: boolean) => {
     discount = r.discount;

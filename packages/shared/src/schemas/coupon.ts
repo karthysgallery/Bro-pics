@@ -44,6 +44,22 @@ export const CouponSchema = z.object({
   personalWindowMinutes: z.number().int().min(1).max(10080).nullable().optional(),
   /** Advertised on the product pages it applies to (the offer card with the code and a Copy button). */
   showOnProductPage: z.boolean().optional(),
+  /**
+   * Frame-count pricing for named products (they are reached only through this, even when they opt out of codes or
+   * sit outside appliesTo): one frame gets a percent fixed per customer between singleMinPercent and singleMaxPercent,
+   * two or more get multiPercent, and each full group of a bundle's sizes is charged the bundle's total instead.
+   */
+  qtyTiers: z
+    .object({
+      productIds: z.array(z.string()).min(1),
+      singleMinPercent: z.number().int().min(0).max(100),
+      singleMaxPercent: z.number().int().min(0).max(100),
+      multiPercent: z.number().int().min(0).max(100),
+      bundles: z
+        .array(z.object({ variantIds: z.array(z.string()).min(1), qty: z.number().int().min(2), totalPaise: z.number().int().positive() }))
+        .optional(),
+    })
+    .optional(),
 });
 
 export type Coupon = z.infer<typeof CouponSchema>;

@@ -166,6 +166,36 @@ describe('computeOrderPricing', () => {
       expect((await run({ couponCode: 'OTHER' })).coupon).toMatchObject({ applied: false, reason: 'nothing_eligible' });
     });
 
+    it('frame-count pricing: tiered frames get their own rule, collage frames the normal percent, other codes stay blocked', async () => {
+      const tiers = { productIds: ['ypf'], singleMinPercent: 5, singleMaxPercent: 8, multiPercent: 10, bundles: [{ variantIds: ['ypf_a4'], qty: 3, totalPaise: 100000 }] };
+      const just4u = { code: 'JUST4U', type: 'percent', value: 20, firstOrderOnly: true, ...live, appliesTo: 'category', categoryIds: ['cat_collage'], excludedProductIds: ['ypf'], qtyTiers: tiers };
+      mockFacts.mockResolvedValue(facts({ customerKey: 'p919000012345' }));
+      mockFindVariantById.mockImplementation(async (...args: unknown[]) => {
+        const id = args.find((a) => typeof a === 'string' && /^(ypf_|col)/.test(a)) as string;
+        return id.startsWith('ypf_a4') ? variant({ id, productId: 'ypf', price: 44400 }) : id.startsWith('ypf_a3') ? variant({ id, productId: 'ypf', price: 55500 }) : variant({ id, productId: 'col', price: 59900 });
+      });
+      mockProduct.mockImplementation((name: string, id: string) => (name === 'products' ? { exists: true, id, data: () => (id === 'ypf' ? { categoryId: 'cat_frames', couponsExcluded: true } : { categoryId: 'cat_collage' }) } : { exists: false }));
+      const item = (variantId: string, qty: number) => ({ variantId, personalizationId: `pz-${variantId}`, title: 'F', qty });
+      mockFindCouponByCode.mockResolvedValue(just4u);
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a3', 2)] })).subtotal - 0).toBe(111000);
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a3', 2)] })).discount).toBe(11100);
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 3)] })).discount).toBe(33200);
+      const one = (await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 1)] })).discount;
+      expect([2220, 2664, 3108, 3552]).toContain(one);
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 1)] })).discount).toBe(one);
+      // Mixed: 20% on the collage frame plus the one-frame percent on the photo frame, as one coupon.
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('col1', 1), item('ypf_a4', 1)] })).discount).toBe(11980 + one);
+      mockFacts.mockResolvedValueOnce(facts({ customerKey: 'p919000012345', paidOrderCount: 1 }));
+      expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 1)] })).coupon).toMatchObject({ applied: false, reason: 'first_order_only' });
+      mockFindCouponByCode.mockResolvedValue({ code: 'NEW10', type: 'percent', value: 10, ...live });
+      expect((await run({ couponCode: 'NEW10', cartItems: [item('ypf_a4', 2)] })).coupon).toMatchObject({ applied: false, reason: 'nothing_eligible' });
+      mockProduct.mockReset();
+      mockFacts.mockReset();
+      mockFacts.mockImplementation(async () => facts());
+      mockFindVariantById.mockReset();
+      mockFindVariantById.mockResolvedValue(variant());
+    });
+
     it('excluded products are never discounted', async () => {
       mockFindCouponByCode.mockResolvedValue({ code: 'ALLBUT', type: 'percent', value: 10, excludedProductIds: ['p1'], ...live });
       expect((await run({ couponCode: 'ALLBUT' })).coupon).toMatchObject({ applied: false, reason: 'nothing_eligible' });

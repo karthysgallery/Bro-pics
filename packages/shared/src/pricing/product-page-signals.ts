@@ -1,5 +1,6 @@
 import type { Coupon } from '../schemas/coupon';
 import { eligibleSubtotalForCoupon } from './coupon-eligibility';
+import { qtyTierLabel } from './qty-tier-offer';
 
 /**
  * What a product page may show to encourage a purchase. Every value here comes from real shop data (a coupon the
@@ -19,6 +20,8 @@ export function couponCoversProduct(
   if (now < coupon.startsAt || now >= coupon.endsAt) return false;
   if (coupon.usageLimit !== undefined && coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) return false;
   if (coupon.type === 'free_ship') return false;
+  // Frame-count pricing reaches its named products even when they opt out of codes.
+  if (coupon.qtyTiers?.productIds.includes(product.id)) return true;
   const covered = eligibleSubtotalForCoupon(
     [{ productId: product.id, categoryId: product.categoryId ?? undefined, lineTotalPaise: 1, couponsExcluded: product.couponsExcluded }],
     coupon
@@ -37,8 +40,9 @@ export function pickProductPageOffer(
   return shown[0] ?? null;
 }
 
-/** Customer-facing size of an offer: "10% OFF" or "₹100 OFF". */
-export function offerValueLabel(coupon: Pick<Coupon, 'type' | 'value'>): string {
+/** Customer-facing size of an offer: "10% OFF" or "₹100 OFF" (or the frame-count wording on a tiered product). */
+export function offerValueLabel(coupon: Pick<Coupon, 'type' | 'value'> & { qtyTiers?: Coupon['qtyTiers'] }, productId?: string): string {
+  if (productId && coupon.qtyTiers?.productIds.includes(productId)) return qtyTierLabel(coupon.qtyTiers);
   return coupon.type === 'percent' ? `${coupon.value}% OFF` : `₹${Math.round(coupon.value / 100).toLocaleString('en-IN')} OFF`;
 }
 

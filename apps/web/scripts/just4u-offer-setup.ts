@@ -5,6 +5,10 @@
  * "no discount codes" switch (Admin > Product > Pricing, `couponsExcluded`) is turned on, which also blocks older
  * shop-wide codes such as NEW10. Safe to run again: an existing JUST4U is left as it is.
  *
+ * Owner's change later on 2026-12-04: JUST4U alone reaches those two products, by frame count (Vijay and Your Photo
+ * Frame frames counted together): 1 frame = 5–8% (fixed per customer), 2 or more = 10% (so 2 x ₹555 = ₹999),
+ * 3 x ₹444 (Your Photo Frame 8x12 / 12x8) = ₹1000. Every other code stays blocked on them. Written on every run.
+ *
  *  - First order only (checked at checkout against every account with the same WhatsApp number), one use per customer.
  *  - Not applied automatically: the customer types or pastes the code. Runs one year; change it in Admin > Coupons.
  *
@@ -26,6 +30,15 @@ initializeApp({ projectId: live ? 'bropics-app' : 'demo-bropics' });
 const CODE = 'JUST4U';
 const COLLAGE_CATEGORY = 'cat_collage';
 const NO_OFFER_PRODUCTS = ['iSJ2smF9IpXzCmQjxZZM' /* One Last Vijay */, 'rf7rEI7xA2dhZuIqxMo4' /* Your Photo Frame */];
+const TIERS = {
+  productIds: NO_OFFER_PRODUCTS,
+  singleMinPercent: 5,
+  singleMaxPercent: 8,
+  multiPercent: 10,
+  bundles: [
+    { variantIds: ['rf7rEI7xA2dhZuIqxMo4_8x12_normal-frame-1-inch', 'rf7rEI7xA2dhZuIqxMo4_12x8_normal-frame-1-inch'], qty: 3, totalPaise: 100000 },
+  ],
+};
 const log = (...a: unknown[]) => console.log(dryRun ? '[dry run]' : '', ...a);
 
 async function main() {
@@ -37,7 +50,9 @@ async function main() {
   const ref = db.collection('coupons').doc(CODE);
   const existing = await ref.get();
   if (existing.exists) {
-    log(`${CODE} already exists; left unchanged.`);
+    CouponSchema.shape.qtyTiers.parse(TIERS);
+    if (!dryRun) await ref.update({ qtyTiers: TIERS });
+    log(`${CODE} already exists; frame-count pricing for Vijay and Your Photo Frame set.`);
   } else {
     const now = new Date();
     const coupon = CouponSchema.parse({
@@ -58,6 +73,7 @@ async function main() {
       autoApply: false,
       personalWindowMinutes: null,
       showOnProductPage: true,
+      qtyTiers: TIERS,
     });
     if (!dryRun) await ref.set(coupon);
     log(`Created ${CODE}: 20% off the first order, collage frames only.`);

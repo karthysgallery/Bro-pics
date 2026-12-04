@@ -87,7 +87,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       {
         offer: {
           code: coupon.code,
-          label: offerValueLabel(coupon),
+          label: offerValueLabel(coupon, productSnap.id),
           name: coupon.name ?? null,
           description: coupon.description ?? null,
           firstOrderOnly: coupon.firstOrderOnly === true,

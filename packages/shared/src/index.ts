@@ -42,6 +42,7 @@ export * from './pricing/gst';
 export * from './pricing/coupon-eligibility';
 export * from './pricing/offer-eligibility';
 export * from './pricing/product-page-signals';
+export * from './pricing/qty-tier-offer';
 export * from './dpi/calculate';
 export * from './dpi/derive-print-pixels';
 export * from './print';
