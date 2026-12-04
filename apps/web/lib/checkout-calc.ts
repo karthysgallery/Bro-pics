@@ -6,6 +6,11 @@ export interface PricedCartLine {
   personalizationId: string;
   title: string;
   unitPrice: number;
+  /**
+   * The size's admin-set reference price for one frame, with the same extras as unitPrice, when it is above the
+   * selling price. Only for the checkout's savings summary: never charged, never stored on the order.
+   */
+  compareAtUnit?: number;
   qty: number;
   previewPath: string | null;
   /** The customer was not shown this design before ordering (set from the product, server-side). */
@@ -140,6 +145,7 @@ export function priceCartLines(
       personalizationId: item.personalizationId,
       title: item.title,
       unitPrice: variant.price + finishExtra + calendarExtra,
+      ...(typeof variant.compareAtPrice === 'number' && variant.compareAtPrice > variant.price && { compareAtUnit: variant.compareAtPrice + finishExtra + calendarExtra }),
       ...(item.finish !== undefined && { finish: item.finish, finishExtra }),
       ...(withCalendar && cal && { calendar: true as const, calendarExtra, calendarLabel: cal.label }),
       qty: item.qty,

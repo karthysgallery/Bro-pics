@@ -61,3 +61,19 @@ describe('AssignCouponBodySchema', () => {
     expect(AssignCouponBodySchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe('frame-count pricing and advertised maximum in Admin', () => {
+  const tiers = { productIds: ['vijay', 'ypf'], singleMinPercent: 5, singleMaxPercent: 8, multiPercent: 10, bundles: [{ qty: 3, totalPaise: 100000, variantIds: ['ypf-a4'] }] };
+  it('accepts the rules, and null to clear them', () => {
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: tiers, advertisedMaxPercent: 10 }).success).toBe(true);
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: null, advertisedMaxPercent: null }).success).toBe(true);
+  });
+  it('rejects a backwards one-frame range, no products, a bundle with no sizes, extra fields, or an out-of-range maximum', () => {
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: { ...tiers, singleMinPercent: 9 } }).success).toBe(false);
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: { ...tiers, productIds: [] } }).success).toBe(false);
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: { ...tiers, bundles: [{ qty: 3, totalPaise: 100000, variantIds: [] }] } }).success).toBe(false);
+    expect(UpdateCouponBodySchema.safeParse({ qtyTiers: { ...tiers, extra: 1 } }).success).toBe(false);
+    expect(UpdateCouponBodySchema.safeParse({ advertisedMaxPercent: 0 }).success).toBe(false);
+    expect(UpdateCouponBodySchema.safeParse({ advertisedMaxPercent: 101 }).success).toBe(false);
+  });
+});

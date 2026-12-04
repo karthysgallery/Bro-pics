@@ -6,6 +6,7 @@ import { checkRateLimit } from '../../../../lib/rate-limit';
 import { adminApiError } from '../../../../lib/admin-api-error';
 import { writeAuditLog } from '../../../../lib/audit-log';
 import { CreateCouponBodySchema } from './coupon-request-schema';
+import { validateQtyTiers } from './qty-tiers-validate';
 import { CouponSchema, logger } from '@bro-pics/shared';
 
 const LIST_LIMIT = 200;
@@ -69,9 +70,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     return adminApiError(409, 'conflict', `A coupon with code "${normalizedCode}" already exists`);
   }
 
-  const { code: _code, ...rest } = body;
+  if (body.qtyTiers) {
+    const problem = await validateQtyTiers(db, body.qtyTiers);
+    if (problem) return adminApiError(400, 'invalid_request', problem);
+  }
+
+  const { code: _code, qtyTiers, advertisedMaxPercent, ...rest } = body;
   const coupon = CouponSchema.parse({
     ...rest,
+    ...(qtyTiers && { qtyTiers }),
+    ...(advertisedMaxPercent != null && { advertisedMaxPercent }),
     code: normalizedCode,
     startsAt: new Date(body.startsAt),
     endsAt: new Date(body.endsAt),

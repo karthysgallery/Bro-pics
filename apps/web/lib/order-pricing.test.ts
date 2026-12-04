@@ -185,6 +185,19 @@ describe('computeOrderPricing', () => {
       expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 1)] })).discount).toBe(one);
       // Mixed: 20% on the collage frame plus the one-frame percent on the photo frame, as one coupon.
       expect((await run({ couponCode: 'JUST4U', cartItems: [item('col1', 1), item('ypf_a4', 1)] })).discount).toBe(11980 + one);
+      // The checkout breakdown: the frame-count part and the collage coupon part are split, the reference price
+      // (Admin's compareAtPrice on the A3 size) is counted once, and original − savings is exactly what is charged.
+      const mixed = await run({ couponCode: 'JUST4U', cartItems: [item('col1', 1), item('ypf_a3', 2)] });
+      expect(mixed.discount).toBe(11980 + 11100);
+      expect(mixed.savings).toMatchObject({ frameOfferDiscount: 11100, frameOfferFrames: 2, couponDiscount: 11980, priceSavings: 0 });
+      mockFindVariantById.mockImplementation(async (...args: unknown[]) => {
+        const id = args.find((a) => typeof a === 'string' && /^(ypf_|col)/.test(a)) as string;
+        return id.startsWith('ypf_a4') ? variant({ id, productId: 'ypf', price: 44400 }) : id.startsWith('ypf_a3') ? variant({ id, productId: 'ypf', price: 55500, compareAtPrice: 100000 }) : variant({ id, productId: 'col', price: 59900 });
+      });
+      const withRef = await run({ couponCode: 'JUST4U', cartItems: [item('col1', 1), item('ypf_a3', 2)] });
+      expect(withRef.savings).toMatchObject({ priceSavings: 89000, frameOfferDiscount: 11100, couponDiscount: 11980, totalSavings: 89000 + 23080 });
+      expect(withRef.savings.originalTotal - withRef.savings.totalSavings).toBe(withRef.subtotal - withRef.discount);
+      expect(withRef.total).toBe(withRef.subtotal - withRef.discount + withRef.shipping);
       mockFacts.mockResolvedValueOnce(facts({ customerKey: 'p919000012345', paidOrderCount: 1 }));
       expect((await run({ couponCode: 'JUST4U', cartItems: [item('ypf_a4', 1)] })).coupon).toMatchObject({ applied: false, reason: 'first_order_only' });
       mockFindCouponByCode.mockResolvedValue({ code: 'NEW10', type: 'percent', value: 10, ...live });
@@ -409,5 +422,42 @@ describe('computeOrderPricing', () => {
       mockFacts.mockResolvedValueOnce(null);
       expect((await run({ couponCode: 'SOON' })).coupon).toMatchObject({ applied: false, reason: 'phone_required' });
     });
+  });
+});
+
+describe('computeSavings (the checkout savings breakdown)', () => {
+  it('adds reference-price savings and the discount once, and splits the frame offer from the coupon', async () => {
+    const { computeSavings } = await import('./order-pricing');
+    const s = computeSavings(
+      [
+        { unitPrice: 50000, qty: 2, compareAtUnit: 60000 },
+        { unitPrice: 30000, qty: 1 },
+      ],
+      [],
+      13000,
+      { discount: 13000, frames: 3 }
+    );
+    expect(s).toEqual({ originalTotal: 150000, priceSavings: 20000, frameOfferDiscount: 13000, frameOfferFrames: 3, couponDiscount: 0, totalSavings: 33000 });
+    // Charged = original − savings: nothing counted twice.
+    expect(s.originalTotal - s.totalSavings).toBe(130000 - 13000);
+  });
+
+  it('never counts a reference price at or below the selling price, and shows a plain coupon as the coupon', async () => {
+    const { computeSavings } = await import('./order-pricing');
+    const s = computeSavings([{ unitPrice: 50000, qty: 1, compareAtUnit: 40000 }], [], 5000, { discount: 0, frames: 0 });
+    expect(s).toMatchObject({ priceSavings: 0, originalTotal: 50000, frameOfferDiscount: 0, frameOfferFrames: 0, couponDiscount: 5000, totalSavings: 5000 });
+  });
+
+  it('counts a combo’s saving once (its lines are skipped) and no saving at all means zero', async () => {
+    const { computeSavings } = await import('./order-pricing');
+    const s = computeSavings(
+      [{ unitPrice: 0, qty: 3, compareAtUnit: 99999, combo: { id: 'c1' } as never }],
+      [{ price: 100000, mrp: 120000 }],
+      0,
+      { discount: 0, frames: 0 }
+    );
+    expect(s.priceSavings).toBe(20000);
+    expect(s.totalSavings).toBe(20000);
+    expect(computeSavings([{ unitPrice: 50000, qty: 1 }], [], 0, { discount: 0, frames: 0 }).totalSavings).toBe(0);
   });
 });

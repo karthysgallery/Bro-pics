@@ -6,6 +6,7 @@ import { getUserIdFromAuthHeader } from '../../../../../lib/verify-id-token';
 import { computeOrderPricing } from '../../../../../lib/order-pricing';
 import type { CartLineInput } from '../../../../../lib/checkout-calc';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
+import { OFFER_DEVICE_HEADER, parseOfferDeviceId } from '../../../../../lib/offer-windows';
 
 /**
  * "Does this coupon apply to my cart?" — answered by computeOrderPricing, the
@@ -37,7 +38,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const cartDoc = await db.collection('carts').doc(userId).get();
   const cartItems = (cartDoc.exists ? (cartDoc.data() as { items: CartLineInput[] }).items : []) ?? [];
 
-  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode: code, deliveryMethod: 'standard' });
+  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode: code, deliveryMethod: 'standard', deviceId: parseOfferDeviceId(request.headers.get(OFFER_DEVICE_HEADER)) });
   const coupon = pricing.coupon;
 
   if (coupon.requested && !coupon.applied) {

@@ -33,6 +33,8 @@ import { CheckoutStartEvent, PurchaseEvent, type MetaLine } from '../../componen
 import { productIdOfVariant, rupees, trackMeta } from '../../lib/meta-pixel';
 import { OFFER_CODE_KEY } from '../../components/offers/OfferPopup';
 import { attributionForOrder } from '../../lib/attribution';
+import { offerDeviceHeaders } from '../../lib/offer-device';
+import { SavingsCard } from '../../components/checkout/SavingsCard';
 
 const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = { standard: 'Standard', express: 'Express' };
 // Only the courier-transit portion changes by method — production/dispatch
@@ -207,7 +209,7 @@ export default function CheckoutPage() {
     const idToken = await user.getIdToken();
     const response = await fetch('/api/checkout/coupon/validate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}`, ...offerDeviceHeaders() },
       body: JSON.stringify({ code }),
     });
     if (response.status === 404) {
@@ -296,7 +298,7 @@ export default function CheckoutPage() {
       const idempotencyKey = getOrCreateCheckoutIdempotencyKey();
       const response = await fetch('/api/checkout/create-order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}`, ...offerDeviceHeaders() },
         body: JSON.stringify({ addressId, couponCode: appliedCoupon?.code ?? undefined, deliveryMethod, idempotencyKey, items, attribution: attributionForOrder() }),
         signal: timeoutSignal(30_000),
       });
@@ -432,6 +434,8 @@ export default function CheckoutPage() {
   const displaySubtotal = hasQuote ? quote.subtotal : totalPaise;
   const displayShipping = hasQuote ? quote.shipping : localShipping;
   const displayDiscount = hasQuote ? quote.discount : (appliedCoupon?.discountPaise ?? 0);
+  // The savings summary only comes from the server's quote (never estimated in the browser).
+  const savings = hasQuote ? (quote.savings ?? null) : null;
   // Clamped for display only in the fallback path (calculateCouponDiscount already
   // caps a discount at the subtotal server-side).
   const grandTotal = hasQuote ? quote.total : Math.max(0, totalPaise - (appliedCoupon?.discountPaise ?? 0) + localShipping);
@@ -681,10 +685,23 @@ export default function CheckoutPage() {
             </div>
 
             <div className="space-y-2 py-4 border-t border-line text-xs">
-              <div className="flex justify-between text-ink/70">
-                <span>Subtotal</span>
-                <span className="font-medium text-ink">{formatPaise(displaySubtotal)}</span>
-              </div>
+              {savings && savings.priceSavings > 0 ? (
+                <>
+                  <div className="flex justify-between text-ink/60" data-testid="original-price">
+                    <span>Original price</span>
+                    <span className="line-through">{formatPaise(savings.originalTotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-ink/70">
+                    <span>Selling price</span>
+                    <span className="font-medium text-ink">{formatPaise(displaySubtotal)}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between text-ink/70">
+                  <span>Subtotal</span>
+                  <span className="font-medium text-ink">{formatPaise(displaySubtotal)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-ink/70">
                 <span>Shipping</span>
                 <span className="font-medium text-ink">{shippingBlock ? '—' : displayShipping === 0 ? 'Free' : formatPaise(displayShipping)}</span>
@@ -694,7 +711,24 @@ export default function CheckoutPage() {
                   {shippingBlock}
                 </p>
               )}
-              {(appliedCoupon || autoOffer) && (displayDiscount > 0 || displayFreeShipping) && (
+              {savings && savings.frameOfferDiscount > 0 && (
+                <div className="flex justify-between text-[#1f9d55] font-medium" data-testid="frame-offer-discount">
+                  <span>{savings.frameOfferFrames >= 2 ? `Bundle offer (${savings.frameOfferFrames} frames)` : 'Frame offer (1 frame)'}</span>
+                  <span>-{formatPaise(savings.frameOfferDiscount)}</span>
+                </div>
+              )}
+              {savings && savings.frameOfferDiscount > 0 ? (
+                (savings.couponDiscount > 0 || displayFreeShipping) && (
+                  <div className="flex justify-between text-accent font-medium" data-testid="coupon-discount">
+                    <span>Coupon ({appliedCoupon?.code ?? autoOffer?.name ?? autoOffer?.code})</span>
+                    <span>
+                      {savings.couponDiscount > 0 && `-${formatPaise(savings.couponDiscount)}`}
+                      {savings.couponDiscount > 0 && displayFreeShipping && ' + '}
+                      {displayFreeShipping && 'free shipping'}
+                    </span>
+                  </div>
+                )
+              ) : (appliedCoupon || autoOffer) && (displayDiscount > 0 || displayFreeShipping) && (
                 <div className="flex justify-between text-accent font-medium">
                   <span>Discount ({appliedCoupon?.code ?? autoOffer?.name ?? autoOffer?.code})</span>
                   <span>
@@ -716,6 +750,7 @@ export default function CheckoutPage() {
               <span className="font-display text-base font-bold text-ink">Total</span>
               <span className="font-display text-2xl font-bold text-ink">{formatPaise(grandTotal)}</span>
             </div>
+            {savings && <SavingsCard totalSavings={savings.totalSavings} itemCount={items.reduce((n, i) => n + i.qty, 0)} />}
 
             {hasUnavailableItems && (
               <p role="alert" className="text-xs text-alert my-2">

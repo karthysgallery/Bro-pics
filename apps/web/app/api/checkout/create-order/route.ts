@@ -14,6 +14,7 @@ import { retryOnContention, serialized } from '@bro-pics/shared/src/payments/con
 import { reserveOrderStock, restoreReservation, type StockReservation } from '@bro-pics/shared/src/inventory/stock';
 import { BillingError, calendarOffer, calendarTemplateIdFor, shippingFailureMessage, OrderAttributionSchema, type OrderAttribution } from '@bro-pics/shared';
 import { stateFingerprint, CartComboSchema, COMBO_VARIANT_PREFIX, type OrderCombo } from '@bro-pics/shared';
+import { OFFER_DEVICE_HEADER, parseOfferDeviceId } from '../../../../lib/offer-windows';
 import {
   generateOrderNo,
   OrderSchema,
@@ -211,7 +212,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   // Every number below comes from computeOrderPricing — the same function the
   // checkout page's quote and coupon check use — so what was shown is what is charged.
-  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode, deliveryMethod, address });
+  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode, deliveryMethod, address, deviceId: parseOfferDeviceId(request.headers.get(OFFER_DEVICE_HEADER)) });
   if (pricing.unavailable.length > 0) {
     return NextResponse.json({ unavailable: pricing.unavailable }, { status: 409 });
   }

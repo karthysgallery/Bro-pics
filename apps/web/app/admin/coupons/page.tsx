@@ -7,6 +7,7 @@ import { StatusChip } from '../../../components/admin/StatusChip';
 import { FormField } from '../../../components/admin/AdminForm';
 import { useToast } from '../../../components/ui/Toast';
 import { OfferGroupSettings } from '../../../components/admin/OfferGroupSettings';
+import { FrameOfferEditor, frameOfferFromCoupon, frameOfferToCoupon, type FrameOfferForm } from '../../../components/admin/FrameOfferEditor';
 import { OFFER_SEGMENTS, OFFER_SEGMENT_LABELS, type Coupon, type OfferSegment } from '@bro-pics/shared';
 
 interface CouponFormState {
@@ -28,6 +29,8 @@ interface CouponFormState {
   segments: OfferSegment[];
   excludedProductIds: string[];
   personalWindowMinutes: string;
+  advertisedMaxPercent: string;
+  frameOffer: FrameOfferForm | null;
 }
 
 const BLANK_COUPON: CouponFormState = {
@@ -49,6 +52,8 @@ const BLANK_COUPON: CouponFormState = {
   segments: [],
   excludedProductIds: [],
   personalWindowMinutes: '',
+  advertisedMaxPercent: '',
+  frameOffer: null,
 };
 
 /**
@@ -170,6 +175,8 @@ export default function AdminCouponsPage() {
       segments: c.segments ?? [],
       excludedProductIds: c.excludedProductIds ?? [],
       personalWindowMinutes: c.personalWindowMinutes ? String(c.personalWindowMinutes) : '',
+      advertisedMaxPercent: c.advertisedMaxPercent ? String(c.advertisedMaxPercent) : '',
+      frameOffer: frameOfferFromCoupon(c.qtyTiers),
     });
     setDrawerOpen(true);
   };
@@ -184,6 +191,26 @@ export default function AdminCouponsPage() {
 
     setIsSaving(true);
     try {
+      const frameProblem = (() => {
+        const f = form.frameOffer;
+        if (!f) return null;
+        if (f.productIds.length === 0) return 'Frame-count pricing: add at least one product.';
+        if (f.singleMinPercent > f.singleMaxPercent) return 'Frame-count pricing: the one-frame "from" percent is above the "to" percent.';
+        if (f.bundles.some((b) => !(b.totalRupees > 0))) return 'Frame-count pricing: give every bundle a total above ₹0.';
+        if (f.bundles.some((b) => b.variantIds.length === 0)) return 'Frame-count pricing: tick at least one size for every bundle.';
+        return null;
+      })();
+      if (frameProblem) {
+        showToast(frameProblem, 'error');
+        setIsSaving(false);
+        return;
+      }
+      const advertised = form.advertisedMaxPercent.trim() ? Math.round(Number(form.advertisedMaxPercent)) : null;
+      if (advertised !== null && !(advertised >= 1 && advertised <= 100)) {
+        showToast('Maximum advertised discount must be between 1 and 100%, or left empty.', 'error');
+        setIsSaving(false);
+        return;
+      }
       const token = await user.getIdToken();
       const payload = {
         code: form.code.trim().toUpperCase(),
@@ -210,6 +237,9 @@ export default function AdminCouponsPage() {
         segments: form.segments,
         excludedProductIds: form.excludedProductIds,
         personalWindowMinutes: form.personalWindowMinutes.trim() ? Math.round(Number(form.personalWindowMinutes)) : null,
+        // Sent only when set, or to clear one the coupon had: a coupon without these is saved exactly as before.
+        ...(advertised !== null ? { advertisedMaxPercent: advertised } : editingCoupon?.advertisedMaxPercent ? { advertisedMaxPercent: null } : {}),
+        ...(form.frameOffer ? { qtyTiers: frameOfferToCoupon(form.frameOffer) } : editingCoupon?.qtyTiers ? { qtyTiers: null } : {}),
       };
       if (form.autoApply && !form.name.trim()) {
         showToast('Give an automatic offer a name: customers see it at checkout.', 'error');
@@ -508,7 +538,7 @@ export default function AdminCouponsPage() {
                 className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
               />
             </FormField>
-            <FormField label="Description" hint="Optional, for your team">
+            <FormField label="Description" hint="Optional. Shown under the headline on product pages (if empty: Special offers on your favourite frames!)">
               <input
                 value={form.description}
                 maxLength={300}
@@ -548,7 +578,25 @@ export default function AdminCouponsPage() {
                 className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
               />
             </FormField>
-            <p className="-mt-2 text-2xs text-ink/55">The timer starts once per WhatsApp number and is saved on the server, so refreshing or another phone never restarts it. It never runs past the offer&rsquo;s end date.</p>
+            <p className="-mt-2 text-2xs text-ink/55">The timer starts the first time a customer sees the offer (on their WhatsApp number once signed in, or on their browser before that) and is saved on the server, so refreshing never restarts it. The product page countdown shows this limit. It never runs past the offer&rsquo;s end date.</p>
+            <FormField label="Maximum advertised discount (%)" hint="Optional. The product page headline (e.g. UP TO 10% OFF) is worked out from the real offer; this can only lower it, never raise it.">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={form.advertisedMaxPercent}
+                onChange={(e) => setForm((prev) => ({ ...prev, advertisedMaxPercent: e.target.value }))}
+                placeholder="Use the real maximum"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-line bg-paper text-ink focus:outline-none focus:border-gold"
+                data-testid="coupon-advertised-max"
+              />
+            </FormField>
+            <FrameOfferEditor
+              value={form.frameOffer}
+              onChange={(next) => setForm((prev) => ({ ...prev, frameOffer: next }))}
+              productOptions={productOptions}
+              getToken={async () => (user ? user.getIdToken() : null)}
+            />
             <fieldset className="space-y-1.5">
               <legend className="text-2xs font-semibold text-ink/70">Customer groups (leave all unticked for everyone)</legend>
               {OFFER_SEGMENTS.map((seg) => (

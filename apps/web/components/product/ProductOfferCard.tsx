@@ -1,61 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { COUNTDOWN_WITHIN_MS } from '@bro-pics/shared';
-import { useOptionalAuth } from '../../lib/auth-context';
-import { useTimeLeft, endLabel } from '../offers/LiveCountdown';
-import type { ProductOfferResponse } from '../../app/api/offers/product/route';
+import { useState } from 'react';
+import { useProductOffer } from './ProductOfferContext';
 
-type Offer = NonNullable<ProductOfferResponse['offer']>;
+const DEFAULT_LINE = 'Special offers on your favourite frames!';
 
 /**
- * The offer the admin chose to advertise on this product (Admin > Coupons > "Show on product pages"), with a Copy
- * button, and a countdown only to a real end: the customer's own saved window, or the campaign's end when it is
- * within a week. Hidden when there is no such offer, when this customer cannot use it, and once it ends. The code is
- * checked again at checkout.
+ * The offer on a product page, kept simple: one headline worked out on the server for THIS product ("UP TO 10% OFF",
+ * never more than checkout gives it), one supporting line (the coupon's description in Admin, or a plain default), the
+ * code with a Copy button, and the real countdown when the offer has a personal time limit. Frame-count details live
+ * in the "Buy more, save more" cards instead.
  */
-export function ProductOfferCard({ productId, onSale }: { productId: string; onSale: boolean }) {
-  const auth = useOptionalAuth();
-  const user = auth?.user ?? null;
-  // Without the sign-in context (never on the shop) nothing is fetched.
-  const loading = auth ? auth.loading : true;
-  const [offer, setOffer] = useState<Offer | null>(null);
-  const [ended, setEnded] = useState(false);
+export function ProductOfferCard() {
+  const { offer, countdownEnd, left } = useProductOffer();
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
-
-  useEffect(() => {
-    if (loading) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = user ? await user.getIdToken() : null;
-        const res = await fetch('/api/offers/product', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
-          body: JSON.stringify({ productId }),
-          cache: 'no-store',
-        });
-        const data = (await res.json().catch(() => null)) as ProductOfferResponse | null;
-        if (!cancelled) {
-          setOffer(res.ok ? (data?.offer ?? null) : null);
-          setEnded(false);
-        }
-      } catch {
-        if (!cancelled) setOffer(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [productId, user, loading]);
-
-  // The real end to count down: the customer's own window first, else the campaign's end when close.
-  const campaignClose = offer ? Date.parse(offer.endsAt) - Date.now() <= COUNTDOWN_WITHIN_MS : false;
-  const countdownEnd = offer ? (offer.windowEndsAt ?? (campaignClose ? offer.endsAt : null)) : null;
-  const onEnd = useCallback(() => setEnded(true), []);
-  const left = useTimeLeft(countdownEnd ?? offer?.endsAt ?? null, onEnd);
-
-  if (!offer || ended) return null;
+  if (!offer) return null;
 
   const copy = async () => {
     try {
@@ -67,55 +26,72 @@ export function ProductOfferCard({ productId, onSale }: { productId: string; onS
     window.setTimeout(() => setCopied(null), 2500);
   };
 
-  const title = offer.firstOrderOnly ? 'New customer offer' : offer.name || 'Offer';
-  const what = `${onSale ? 'Extra ' : ''}${offer.label.replace(' OFF', ' off')}${offer.firstOrderOnly ? ' on your first order' : ''}`;
-
   return (
-    <div className="my-3 space-y-2" data-testid="product-offer">
-      <div className="rounded-2xl border border-gold/60 bg-paper px-3.5 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-2xs font-semibold text-burgundy">{title}</p>
-            <p className="text-sm font-bold text-ink">{what}</p>
-            {offer.description && <p className="mt-0.5 text-2xs text-ink/60">{offer.description}</p>}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-lg border border-dashed border-burgundy/50 bg-field px-2 py-1 font-mono text-xs font-bold tracking-wide text-burgundy" data-testid="offer-code">
-              {offer.code}
-            </span>
-            <button
-              type="button"
-              onClick={copy}
-              className="h-8 min-h-[32px] rounded-lg bg-burgundy px-2.5 text-2xs font-bold text-white hover:bg-burgundy-deep transition-colors"
-              data-testid="copy-offer-code"
-            >
-              {copied === 'yes' ? 'Copied' : 'Copy code'}
-            </button>
-          </div>
+    <div className="my-3 overflow-hidden rounded-2xl border border-gold/60 bg-paper shadow-xs" data-testid="product-offer">
+      <div className="px-4 pb-3 pt-3.5">
+        {offer.firstOrderOnly && <p className="text-2xs font-semibold text-burgundy">New customer offer</p>}
+        <p className="font-display text-[1.65rem] font-bold leading-tight tracking-tight text-burgundy" data-testid="offer-headline">
+          {offer.headline}
+        </p>
+        <p className="mt-0.5 text-xs text-ink/70">{offer.description || DEFAULT_LINE}</p>
+        <div className="mt-3 flex items-center gap-2">
+          <span
+            className="min-w-0 flex-1 truncate rounded-xl border border-dashed border-burgundy/50 bg-field px-3 py-2 text-center font-mono text-sm font-bold tracking-[0.18em] text-burgundy"
+            data-testid="offer-code"
+          >
+            {offer.code}
+          </span>
+          <button
+            type="button"
+            onClick={copy}
+            className="h-10 min-h-[40px] shrink-0 rounded-xl bg-burgundy px-3.5 text-xs font-bold text-white transition-colors hover:bg-burgundy-deep"
+            data-testid="copy-offer-code"
+          >
+            {copied === 'yes' ? 'Copied' : 'Copy code'}
+          </button>
         </div>
         <p className="mt-1.5 text-2xs text-ink/55" aria-live="polite">
           {copied === 'no'
             ? `Copy did not work here. Type ${offer.code} at checkout.`
-            : offer.eligible === true
-              ? 'You qualify. Enter it at checkout.'
-              : offer.firstOrderOnly
-                ? 'Enter it at checkout. Checked against your WhatsApp number when you sign in.'
-                : 'Enter it at checkout.'}
-          {offer.personalWindowMinutes && !offer.windowEndsAt ? ` After you sign in you have ${offer.personalWindowMinutes} minutes to use it.` : ''}
+            : `Enter it at checkout${offer.firstOrderOnly ? ', on your first order' : ''}.`}
         </p>
       </div>
 
       {countdownEnd && left && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-burgundy px-3.5 py-2.5 text-white" data-testid="offer-countdown">
-          <div className="min-w-0">
-            <p className="text-2xs font-semibold text-gold">Offer ends in</p>
-            <p className="text-2xs text-white/70">{offer.windowEndsAt ? 'Your own time for this offer' : `Ends ${endLabel(countdownEnd)}`}</p>
+        <div className="flex items-center justify-between gap-3 bg-burgundy px-4 py-2.5 text-white" data-testid="offer-countdown">
+          <p className="text-2xs font-semibold uppercase leading-snug tracking-wide text-gold">
+            Your special offer
+            <br />
+            ends in
+          </p>
+          <div className="flex items-center gap-1 font-display tabular-nums" role="timer" aria-live="off" aria-label="Time left on this offer">
+            {left.days > 0 && (
+              <>
+                <TimeBox value={String(left.days)} unit="d" />
+                <Colon />
+              </>
+            )}
+            <TimeBox value={left.hours} unit="h" />
+            <Colon />
+            <TimeBox value={left.minutes} unit="m" />
+            <Colon />
+            <TimeBox value={left.seconds} unit="s" />
           </div>
-          <span className="font-display text-xl font-bold tabular-nums text-gold" role="timer" aria-live="off">
-            {left}
-          </span>
         </div>
       )}
     </div>
   );
+}
+
+function TimeBox({ value, unit }: { value: string; unit: string }) {
+  return (
+    <span className="flex min-w-[2.4rem] flex-col items-center rounded-lg bg-white/10 px-1.5 py-1">
+      <span className="text-lg font-bold leading-none text-gold">{value}</span>
+      <span className="mt-0.5 text-[9px] font-semibold uppercase text-white/60">{unit}</span>
+    </span>
+  );
+}
+
+function Colon() {
+  return <span className="pb-3 text-base font-bold text-gold/70">:</span>;
 }

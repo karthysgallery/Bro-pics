@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+/** Frame-count pricing ("Buy more, save more"), same shape the checkout reads from the coupon. */
+export const QtyTiersBodySchema = z
+  .object({
+    productIds: z.array(z.string().min(1)).min(1).max(50),
+    singleMinPercent: z.number().int().min(0).max(100),
+    singleMaxPercent: z.number().int().min(0).max(100),
+    multiPercent: z.number().int().min(0).max(100),
+    bundles: z
+      .array(z.object({ variantIds: z.array(z.string().min(1)).min(1).max(100), qty: z.number().int().min(2).max(50), totalPaise: z.number().int().positive() }).strict())
+      .max(10)
+      .optional(),
+  })
+  .strict()
+  .refine((t) => t.singleMinPercent <= t.singleMaxPercent, { message: 'The one-frame "from" percent must not be above the "to" percent.', path: ['singleMaxPercent'] });
+
 /**
  * [ABE-21] `.strict()`, kept independent of `CouponSchema`'s own
  * evolution — same reasoning as every other admin write route this
@@ -35,6 +50,8 @@ export const CreateCouponBodySchema = z
     excludedProductIds: z.array(z.string()).max(500).optional(),
     personalWindowMinutes: z.number().int().min(1).max(10080).nullable().optional(),
     showOnProductPage: z.boolean().optional(),
+    advertisedMaxPercent: z.number().int().min(1).max(100).nullable().optional(),
+    qtyTiers: QtyTiersBodySchema.nullable().optional(),
   })
   .strict()
   .refine((c) => new Date(c.endsAt) > new Date(c.startsAt), { message: 'The offer must end after it starts.', path: ['endsAt'] });

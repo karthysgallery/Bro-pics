@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { validateQtyTiers } from '../qty-tiers-validate';
 import { getAdminApp } from '../../../../../lib/firebase-admin';
 import { requirePermission } from '../../../../../lib/require-permission';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
@@ -69,7 +70,15 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     }
   }
 
+  if (body.qtyTiers) {
+    const problem = await validateQtyTiers(db, body.qtyTiers);
+    if (problem) return adminApiError(400, 'invalid_request', problem);
+  }
+
   const update: Record<string, unknown> = { ...body };
+  // Clearing these removes the field (the coupon schema allows it absent, not null).
+  if (body.qtyTiers === null) update.qtyTiers = FieldValue.delete();
+  if (body.advertisedMaxPercent === null) update.advertisedMaxPercent = FieldValue.delete();
   if (body.startsAt !== undefined) update.startsAt = new Date(body.startsAt);
   if (body.endsAt !== undefined) update.endsAt = new Date(body.endsAt);
   const toDate = (v: unknown) => (v instanceof Date ? v : v && typeof (v as { toDate?: () => Date }).toDate === 'function' ? (v as { toDate: () => Date }).toDate() : null);
@@ -86,5 +95,8 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     details: { changedFields: Object.keys(body) },
   }).catch((error) => logger.error('Failed to write audit log', { code: normalizedCode, error: String(error) }));
 
-  return NextResponse.json({ coupon: { ...current, ...update } }, { status: 200 });
+  const saved: Record<string, unknown> = { ...current, ...update };
+  if (body.qtyTiers === null) delete saved.qtyTiers;
+  if (body.advertisedMaxPercent === null) delete saved.advertisedMaxPercent;
+  return NextResponse.json({ coupon: saved }, { status: 200 });
 }

@@ -26,6 +26,8 @@ import { PincodeChecker } from '../checkout/PincodeChecker';
 import { PHOTO_QUALITY_INDICATOR_VISIBLE, titleBadge } from '@bro-pics/shared';
 import { useProductPageFacts } from './ProductPageFactsContext';
 import { ProductOfferCard } from './ProductOfferCard';
+import { ProductOfferProvider } from './ProductOfferContext';
+import { BundleOfferCards, BuyNowOfferTimer, StickyOfferTimer } from './BundleOfferCards';
 import { StockIndicator } from './StockIndicator';
 import { freeShippingPromise, useShippingSettings } from '../../lib/use-shipping-settings';
 
@@ -326,6 +328,7 @@ export function BuyBox({
   }, [product.title]);
 
   return (
+    <ProductOfferProvider productId={product.id} enabled={!comboFrame}>
     <div className="rounded-3xl bg-field border border-line/80 p-6 lg:p-7 shadow-xs flex flex-col justify-start">
       {/* The admin's own badge (never a made-up "best-seller"; a typed-in percentage is left to the real worked-out one on the picture). */}
       {pillBadge && (
@@ -377,7 +380,8 @@ export function BuyBox({
                 </span>
               </p>
             )}
-            <ProductOfferCard productId={product.id} onSale={Boolean(compareAtPrice && compareAtPrice > price)} />
+            <ProductOfferCard />
+            <BundleOfferCards />
           </>
         )}
       </div>
@@ -506,6 +510,7 @@ export function BuyBox({
               ? submitting ? 'Saving…' : 'Save changes'
               : submitting ? 'Adding…' : 'Add to cart'}
         </Button>
+        {!comboFrame && <BuyNowOfferTimer />}
         {showBuyNow && (
           <Button
             onClick={handleBuyNow}
@@ -551,7 +556,11 @@ export function BuyBox({
               <span className="text-2xs text-ink/45 line-through shrink-0" data-testid="sticky-compare-price">{formatPaise(compareAtPrice * quantity)}</span>
             )}
           </div>
-          <div className="text-3xs text-ink/60 truncate">{selectedSize || 'Standard'} · {selectedColour || 'Default'}</div>
+          {comboFrame ? (
+            <div className="text-3xs text-ink/60 truncate">{selectedSize || 'Standard'} · {selectedColour || 'Default'}</div>
+          ) : (
+            <StickyOfferTimer fallback={`${selectedSize || 'Standard'} · ${selectedColour || 'Default'}`} />
+          )}
         </div>
         {showBuyNow && (
           <button
@@ -579,6 +588,7 @@ export function BuyBox({
         </button>
       </div>
     </div>
+    </ProductOfferProvider>
   );
 }
 

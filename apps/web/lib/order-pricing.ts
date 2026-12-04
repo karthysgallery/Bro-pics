@@ -67,6 +67,52 @@ export interface OrderPricing {
   /** The admin delivery rules that decided `shipping` (empty when the state-wise charge did). */
   shippingRules: AppliedShippingRule[];
   shippingMode: 'highest' | 'sum' | 'order_rule' | null;
+  /**
+   * What the customer saves, for the checkout's summary only (it never changes `total`). Every figure is paise and
+   * comes from admin-set prices: the size's reference price against its selling price, and the discount above,
+   * split into its frame-count part and the coupon's own part. Shipping is never counted as a saving.
+   */
+  savings: OrderSavings;
+}
+
+export interface OrderSavings {
+  /** Reference prices of everything in the cart (the selling price where no higher reference price is set). */
+  originalTotal: number;
+  /** originalTotal - subtotal. */
+  priceSavings: number;
+  /** The frame-count part of `discount` (one-frame percent, 2+ percent, bundles). */
+  frameOfferDiscount: number;
+  /** How many frame-count frames that part covered (1 = the one-frame percent). */
+  frameOfferFrames: number;
+  /** The rest of `discount`. */
+  couponDiscount: number;
+  /** priceSavings + discount. */
+  totalSavings: number;
+}
+
+/** The savings summary for a priced cart and its discount. */
+export function computeSavings(
+  priced: Pick<PricedCartLine, 'unitPrice' | 'qty' | 'compareAtUnit' | 'combo'>[],
+  combos: Pick<PricedCombo, 'price' | 'mrp'>[],
+  discount: number,
+  frameOffer: { discount: number; frames: number }
+): OrderSavings {
+  let priceSavings = 0;
+  for (const line of priced) {
+    if (line.combo) continue;
+    if (line.compareAtUnit && line.compareAtUnit > line.unitPrice) priceSavings += (line.compareAtUnit - line.unitPrice) * line.qty;
+  }
+  for (const combo of combos) if (combo.mrp > combo.price) priceSavings += combo.mrp - combo.price;
+  const subtotal = calculateSubtotal(priced as PricedCartLine[]);
+  const frameOfferDiscount = Math.min(frameOffer.discount, discount);
+  return {
+    originalTotal: subtotal + priceSavings,
+    priceSavings,
+    frameOfferDiscount,
+    frameOfferFrames: frameOfferDiscount > 0 ? frameOffer.frames : 0,
+    couponDiscount: discount - frameOfferDiscount,
+    totalSavings: priceSavings + discount,
+  };
 }
 
 /**
@@ -91,9 +137,11 @@ export async function computeOrderPricing(
     deliveryMethod: DeliveryMethod;
     /** The delivery address as the SERVER read it (never a value sent by the browser). Null until one is chosen. */
     address?: ShippingAddress | null;
+    /** This browser's offer id (lib/offer-device.ts): a countdown it already showed before sign-in counts. */
+    deviceId?: string | null;
   }
 ): Promise<OrderPricing> {
-  const { userId, cartItems, couponCode, deliveryMethod, address = null } = input;
+  const { userId, cartItems, couponCode, deliveryMethod, address = null, deviceId = null } = input;
 
   const comboCartLines = cartItems.filter(isComboLine);
   const regularCartLines = cartItems.filter((item) => !isComboLine(item));
@@ -160,6 +208,7 @@ export async function computeOrderPricing(
       shippingPin: null,
       shippingRules: [],
       shippingMode: null,
+      savings: { originalTotal: 0, priceSavings: 0, frameOfferDiscount: 0, frameOfferFrames: 0, couponDiscount: 0, totalSavings: 0 },
     };
   }
 
@@ -279,7 +328,8 @@ export async function computeOrderPricing(
   const now = new Date();
 
   /** Everything one coupon would do to this order, or why it cannot be used. */
-  const tryCoupon = async (found: Coupon): Promise<{ ok: true; discount: number; freeShipping: boolean; windowEnd?: Date } | { ok: false; reason: string }> => {
+  type CouponResult = { discount: number; freeShipping: boolean; windowEnd?: Date; frameOffer: { discount: number; frames: number } };
+  const tryCoupon = async (found: Coupon): Promise<({ ok: true } & CouponResult) | { ok: false; reason: string }> => {
     let windowEnd: Date | undefined;
     if (couponNeedsCustomerFacts(found)) {
       const groupSettings = (found.segments?.length ?? 0) > 0 ? await segmentSettings() : parseOfferSegmentSettings(null);
@@ -291,7 +341,7 @@ export async function computeOrderPricing(
       if (found.personalWindowMinutes) {
         const key = (await customerFacts())?.customerKey;
         if (!key) return { ok: false, reason: 'phone_required' };
-        const startedAt = await startPersonalWindow(db, found.code, key, now);
+        const startedAt = await startPersonalWindow(db, found.code, key, now, deviceId);
         const end = personalWindowEnd(found, startedAt);
         if (!end || now > end) return { ok: false, reason: 'offer_time_over' };
         windowEnd = end;
@@ -305,21 +355,29 @@ export async function computeOrderPricing(
     const result = calculateCouponDiscount(eligibleSubtotal, found, now, userId);
     if (!result.valid) return { ok: false, reason: result.reason ?? 'invalid' };
     let discountPaise = result.discountPaise;
+    const frameOffer = { discount: 0, frames: 0 };
     if (tiers && found.type !== 'free_ship') {
       const tierLines = couponLines.filter((line) => tierIds.has(line.productId));
       if (tierLines.length > 0) {
         const key = (await customerFacts())?.customerKey ?? null;
-        discountPaise += qtyTierDiscount(tierLines, tiers, found.code, key).discountPaise;
+        const tier = qtyTierDiscount(tierLines, tiers, found.code, key);
+        const regularPart = discountPaise;
+        discountPaise += tier.discountPaise;
         const couponSubtotal = couponLines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
         discountPaise = Math.min(discountPaise, couponSubtotal);
+        // The frame-count share of the (capped) discount, for the savings summary only.
+        frameOffer.discount = discountPaise - Math.min(regularPart, discountPaise);
+        frameOffer.frames = tier.frames;
       }
     }
     const freeShipping = found.type === 'free_ship';
     if (!freeShipping && discountPaise === 0) return { ok: false, reason: 'nothing_eligible' };
-    return { ok: true, discount: discountPaise, freeShipping, ...(windowEnd && { windowEnd }) };
+    return { ok: true, discount: discountPaise, freeShipping, frameOffer, ...(windowEnd && { windowEnd }) };
   };
-  const applyOutcome = (found: Coupon, r: { discount: number; freeShipping: boolean; windowEnd?: Date }, auto: boolean) => {
+  let frameOffer = { discount: 0, frames: 0 };
+  const applyOutcome = (found: Coupon, r: CouponResult, auto: boolean) => {
     discount = r.discount;
+    frameOffer = r.frameOffer;
     // A free-shipping coupon only waives a charge that was actually worked out; it never hides a missing one.
     if (r.freeShipping && shippingFailure === null && shipping > 0) {
       shipping = 0;
@@ -348,7 +406,7 @@ export async function computeOrderPricing(
   } else if (couponLines.length > 0) {
     // Automatic offers: the one that saves the customer the most, worked out here so the order charges exactly it.
     const autos = await listAutoApplyCoupons(db);
-    let best: { found: Coupon; r: { discount: number; freeShipping: boolean; windowEnd?: Date }; saving: number } | null = null;
+    let best: { found: Coupon; r: CouponResult; saving: number } | null = null;
     for (const found of autos) {
       const r = await tryCoupon(found);
       if (!r.ok) continue;
@@ -369,5 +427,6 @@ export async function computeOrderPricing(
       ]
     : [];
 
-  return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin, shippingRules, shippingMode };
+  const savings = computeSavings(priced, combos, discount, frameOffer);
+  return { priced, combos, unavailable: [], subtotal, discount, shipping, total, coupon, taxLines, shippingFailure, shippingBasis, shippingState, shippingPin, shippingRules, shippingMode, savings };
 }

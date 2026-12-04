@@ -43,6 +43,7 @@ export * from './pricing/coupon-eligibility';
 export * from './pricing/offer-eligibility';
 export * from './pricing/product-page-signals';
 export * from './pricing/qty-tier-offer';
+export * from './pricing/product-offer-display';
 export * from './schemas/offer-popup';
 export * from './dpi/calculate';
 export * from './dpi/derive-print-pixels';

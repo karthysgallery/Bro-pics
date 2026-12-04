@@ -15,11 +15,11 @@ const mockUpdate = vi.fn().mockResolvedValue(undefined);
 const mockDb = {
   collection: vi.fn((name: string) => {
     if (name === 'coupons') return { doc: vi.fn(() => ({ get: mockGet, update: mockUpdate })) };
-    return { doc: vi.fn((id: string) => ({ id })) };
+    return { doc: vi.fn((id: string) => ({ id, collection: () => ({ doc: (vid: string) => ({ id: vid, parent: id }) }) })) };
   }),
   getAll: (...args: unknown[]) => mockGetAll(...args),
 };
-vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => mockDb }));
+vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => mockDb, FieldValue: { delete: () => '__DELETE__' } }));
 vi.mock('../../../../../lib/firebase-admin', () => ({ getAdminApp: vi.fn(() => ({})) }));
 
 vi.mock('../../../../../lib/rate-limit', async (importOriginal) => {
@@ -113,5 +113,34 @@ describe('PATCH /api/admin/coupons/[code]', () => {
     const response = await PATCH(makeRequest({ isActive: false }), makeParams());
     expect(response.status).toBe(429);
     expect(mockRequirePermission).not.toHaveBeenCalled();
+  });
+
+  describe('frame-count pricing', () => {
+    const tiers = { productIds: ['vijay'], singleMinPercent: 5, singleMaxPercent: 8, multiPercent: 10, bundles: [{ qty: 3, totalPaise: 100000, variantIds: ['v-a4'] }] };
+
+    it('saves rules whose products and bundle sizes exist', async () => {
+      mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
+      mockGetAll.mockImplementation(async (...refs: Array<{ id: string }>) => refs.map((r) => ({ id: r.id, exists: true })));
+      const response = await PATCH(makeRequest({ qtyTiers: tiers, advertisedMaxPercent: 10 }), makeParams());
+      expect(response.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({ qtyTiers: tiers, advertisedMaxPercent: 10 });
+    });
+
+    it('refuses a bundle size that is not on the chosen products', async () => {
+      mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
+      mockGetAll.mockImplementation(async (...refs: Array<{ id: string; parent?: string }>) => refs.map((r) => ({ id: r.id, exists: !r.parent })));
+      const response = await PATCH(makeRequest({ qtyTiers: tiers }), makeParams());
+      expect(response.status).toBe(400);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('clearing removes the fields instead of saving null', async () => {
+      mockRequirePermission.mockResolvedValueOnce({ ok: true, uid: 'admin_1' });
+      const response = await PATCH(makeRequest({ qtyTiers: null, advertisedMaxPercent: null }), makeParams());
+      expect(response.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({ qtyTiers: '__DELETE__', advertisedMaxPercent: '__DELETE__' });
+      const body = await response.json();
+      expect(body.coupon).not.toHaveProperty('qtyTiers');
+    });
   });
 });

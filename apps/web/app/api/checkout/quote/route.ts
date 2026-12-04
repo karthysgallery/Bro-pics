@@ -7,6 +7,7 @@ import { getUserIdFromAuthHeader } from '../../../../lib/verify-id-token';
 import { computeOrderPricing } from '../../../../lib/order-pricing';
 import type { CartLineInput } from '../../../../lib/checkout-calc';
 import { checkRateLimit } from '../../../../lib/rate-limit';
+import { OFFER_DEVICE_HEADER, parseOfferDeviceId } from '../../../../lib/offer-windows';
 
 /**
  * The checkout page's price summary, computed on the server with the same
@@ -54,7 +55,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ empty: true }, { status: 200 });
   }
 
-  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode, deliveryMethod, address });
+  const pricing = await computeOrderPricing(db, { userId, cartItems, couponCode, deliveryMethod, address, deviceId: parseOfferDeviceId(request.headers.get(OFFER_DEVICE_HEADER)) });
   return NextResponse.json(
     {
       empty: false,
@@ -78,6 +79,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       total: pricing.total,
       taxLines: pricing.taxLines.map((t) => ({ rate: t.rate, amount: t.amount })),
       coupon: pricing.coupon,
+      // For the savings summary only; worked out from admin-set prices, never changes `total`.
+      savings: pricing.savings,
     },
     { status: 200 }
   );

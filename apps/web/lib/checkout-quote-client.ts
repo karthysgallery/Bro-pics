@@ -1,5 +1,6 @@
 import type { User } from 'firebase/auth';
 import type { DeliveryMethod } from '@bro-pics/shared';
+import { offerDeviceHeaders } from './offer-device';
 
 export interface CheckoutQuote {
   empty: boolean;
@@ -20,6 +21,15 @@ export interface CheckoutQuote {
     | { requested: false }
     | { requested: true; applied: true; code: string; freeShipping: boolean; auto?: true; name?: string; endsAt?: string }
     | { requested: true; applied: false; reason: string };
+  /** What the customer saves (see OrderSavings in lib/order-pricing.ts); absent from an older server. */
+  savings?: {
+    originalTotal: number;
+    priceSavings: number;
+    frameOfferDiscount: number;
+    frameOfferFrames: number;
+    couponDiscount: number;
+    totalSavings: number;
+  };
 }
 
 /**
@@ -37,7 +47,7 @@ export async function fetchCheckoutQuote(
     const idToken = await user.getIdToken();
     const response = await fetch('/api/checkout/quote', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}`, ...offerDeviceHeaders() },
       body: JSON.stringify({ couponCode: params.couponCode ?? undefined, deliveryMethod: params.deliveryMethod, addressId: params.addressId ?? undefined }),
       signal,
     });

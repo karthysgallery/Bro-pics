@@ -45,6 +45,11 @@ export const CouponSchema = z.object({
   /** Advertised on the product pages it applies to (the offer card with the code and a Copy button). */
   showOnProductPage: z.boolean().optional(),
   /**
+   * The most the product-page headline may advertise ("UP TO 15% OFF"). It can only lower the figure worked out from
+   * the coupon's own rules, never raise it. Absent = the worked-out figure.
+   */
+  advertisedMaxPercent: z.number().int().min(1).max(100).nullable().optional(),
+  /**
    * Frame-count pricing for named products (they are reached only through this, even when they opt out of codes or
    * sit outside appliesTo): one frame gets a percent fixed per customer between singleMinPercent and singleMaxPercent,
    * two or more get multiPercent, and each full group of a bundle's sizes is charged the bundle's total instead.
