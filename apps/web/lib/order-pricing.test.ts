@@ -330,6 +330,15 @@ describe('computeOrderPricing', () => {
       expect(r.priced[0]).toMatchObject({ calendar: true, calendarExtra: 0 });
     });
 
+    it('offered only on the listed frame sizes', async () => {
+      calProduct({ enabled: true, price: 0, label: '2027 Daily Calendar', sizes: ['12x18 in'] });
+      const r = await run({ cartItems: [{ ...one[0], calendar: true }] });
+      expect(r.unavailable).toEqual([{ variantId: 'v1', reason: 'calendar_unavailable' }]); // the test variant is 8x12
+      calProduct({ enabled: true, price: 0, label: '2027 Daily Calendar', sizes: ['8x12'] });
+      const ok = await run({ cartItems: [{ ...one[0], calendar: true }] });
+      expect(ok.priced[0]).toMatchObject({ calendar: true, calendarExtra: 0, unitPrice: 100000 });
+    });
+
     it('a calendar the product does not offer (switched off) is refused, never charged silently', async () => {
       calProduct({ enabled: false, price: 9900, label: '2027 Daily Calendar' });
       const r = await run({ cartItems: [{ ...one[0], calendar: true }] });

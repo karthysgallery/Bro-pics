@@ -71,6 +71,8 @@ export interface CalendarPrice {
   price: number;
   included: boolean;
   label: string;
+  /** Frame sizes that offer it (empty = every size). */
+  sizes?: string[];
 }
 
 /**
@@ -118,7 +120,9 @@ export function priceCartLines(
     }
     // A calendar the product includes is always on the line (no extra); an optional one only when chosen, priced
     // from the product.
-    const cal = calendarByProductId.get(variant.productId);
+    const offered = calendarByProductId.get(variant.productId);
+    // Only on the frame sizes the product offers it for.
+    const cal = offered && (!offered.sizes?.length || offered.sizes.includes(variant.sizeLabel)) ? offered : undefined;
     let calendarExtra = 0;
     let withCalendar = false;
     if (cal?.included) withCalendar = true;

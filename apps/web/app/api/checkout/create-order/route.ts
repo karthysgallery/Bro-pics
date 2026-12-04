@@ -12,7 +12,7 @@ import { checkRateLimit } from '../../../../lib/rate-limit';
 import { createHash } from 'node:crypto';
 import { retryOnContention, serialized } from '@bro-pics/shared/src/payments/contention-retry';
 import { reserveOrderStock, restoreReservation, type StockReservation } from '@bro-pics/shared/src/inventory/stock';
-import { BillingError, calendarOffer, shippingFailureMessage, OrderAttributionSchema, type OrderAttribution } from '@bro-pics/shared';
+import { BillingError, calendarOffer, calendarTemplateIdFor, shippingFailureMessage, OrderAttributionSchema, type OrderAttribution } from '@bro-pics/shared';
 import { stateFingerprint, CartComboSchema, COMBO_VARIANT_PREFIX, type OrderCombo } from '@bro-pics/shared';
 import {
   generateOrderNo,
@@ -243,7 +243,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const titleByProductId = new Map<string, string>();
   const templateIdByProductId = new Map<string, string | null>();
   // The design printed when the customer chose the product's daily calendar (Product.calendarAddon.templateId).
-  const calendarTemplateIdByProductId = new Map<string, string>();
+  const calendarOfferByProductId = new Map<string, NonNullable<ReturnType<typeof calendarOffer>>>();
   const previewHiddenProductIds = new Set<string>();
   productSnaps.forEach((snap, index) => {
     const data = snap.exists ? (snap.data() as { title?: unknown; personalizationTemplateId?: unknown; customerPreview?: { hidden?: unknown } } | undefined) : undefined;
@@ -253,7 +253,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (typeof title === 'string' && title.length > 0) titleByProductId.set(distinctProductIds[index], title);
     templateIdByProductId.set(distinctProductIds[index], typeof data?.personalizationTemplateId === 'string' ? data.personalizationTemplateId : null);
     const calendar = calendarOffer((data ?? {}) as never);
-    if (calendar?.templateId) calendarTemplateIdByProductId.set(distinctProductIds[index], calendar.templateId);
+    if (calendar) calendarOfferByProductId.set(distinctProductIds[index], calendar);
   });
   for (const line of priced) {
     line.title = titleByProductId.get(line.productId) ?? line.title;
@@ -314,7 +314,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         : undefined;
       // A line with the daily calendar is printed with the product's calendar design (when it has one); only the
       // server's own reading of the product decides that, never the cart.
-      const calendarTemplateId = line.calendar ? calendarTemplateIdByProductId.get(line.productId) : undefined;
+      const calendarOfferForLine = line.calendar ? calendarOfferByProductId.get(line.productId) : undefined;
+      const calendarTemplateId = calendarOfferForLine ? (calendarTemplateIdFor(calendarOfferForLine, line.sizeLabel) ?? undefined) : undefined;
       const snapshot = await buildLineSnapshot(db, userId, cartLine.personalization, {
         offeredTemplateId: calendarTemplateId ?? variant?.personalizationTemplateId ?? templateIdByProductId.get(line.productId) ?? null,
         ...(variant?.widthIn && variant?.heightIn && { printSizeIn: { width: variant.widthIn, height: variant.heightIn } }),

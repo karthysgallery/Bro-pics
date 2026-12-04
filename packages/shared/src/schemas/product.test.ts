@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ProductSchema } from './product';
+import { ProductSchema, CalendarAddonSchema, calendarForSize, calendarPadBox, calendarTemplateIdFor } from './product';
 
 const validProduct = {
   id: 'prod_1',
@@ -82,5 +82,27 @@ describe('ProductSchema', () => {
   it('accepts an empty primaryImageUrl (no card image yet)', () => {
     const noImage = { ...validProduct, primaryImageUrl: '' };
     expect(ProductSchema.parse(noImage)).toEqual(noImage);
+  });
+});
+
+describe('daily calendar placement', () => {
+  const base = CalendarAddonSchema.parse({ enabled: true, price: 0, label: '2027 Daily Calendar' });
+  it('a 4 × 3.5 inch calendar keeps its size on every frame size', () => {
+    const vijay = { ...base, padSizeIn: { w: 4, h: 3.5 }, padCenterX: 0.465, padCenterY: 0.889 };
+    const b = calendarPadBox(vijay, { width: 12, height: 18 })!;
+    expect(b.w * 12).toBeCloseTo(4);
+    expect(b.h * 18).toBeCloseTo(3.5);
+    expect(b.x + b.w / 2).toBeCloseTo(0.465);
+    const single = { ...base, padSizeIn: { w: 4, h: 3.5 }, padBottomIn: 0.25 };
+    const c = calendarPadBox(single, { width: 16, height: 24 })!;
+    expect((1 - c.y - c.h) * 24).toBeCloseTo(0.25);
+    expect(c.w * 16).toBeCloseTo(4);
+  });
+  it('offered only on the listed sizes; a design per size', () => {
+    const offer = { ...base, sizes: ['12x18 in', '16x24 in'], templatesBySize: { '12x18 in': 'cal-12x18' }, templateId: 'cal-default' };
+    expect(calendarForSize({ calendarAddon: offer }, '8x12 in')).toBeNull();
+    expect(calendarForSize({ calendarAddon: offer }, '12x18 in')).not.toBeNull();
+    expect(calendarTemplateIdFor(offer, '12x18 in')).toBe('cal-12x18');
+    expect(calendarTemplateIdFor(offer, '16x24 in')).toBe('cal-default');
   });
 });

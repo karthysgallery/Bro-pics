@@ -20,6 +20,18 @@ export const CalendarAddonSchema = z.object({
   padImageUrl: z.string().max(2048).default(''),
   padBox: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.02).max(1), h: z.number().min(0.02).max(1) }).nullable().default(null),
   templateId: z.string().max(200).nullable().default(null),
+  /** The calendar's real size in inches (e.g. 4 × 3.5). When set, its place on each frame size is worked out from it. */
+  padSizeIn: z.object({ w: z.number().min(0.5).max(40), h: z.number().min(0.5).max(40) }).nullable().default(null),
+  /** Where its centre sits across the design (0 = left edge, 1 = right edge). */
+  padCenterX: z.number().min(0).max(1).default(0.5),
+  /** Where its centre sits down the design (fraction), or… */
+  padCenterY: z.number().min(0).max(1).nullable().default(null),
+  /** …how far its bottom edge sits above the bottom of the print, in inches. */
+  padBottomIn: z.number().min(0).max(40).nullable().default(null),
+  /** Frame sizes that offer the calendar (variant size labels, e.g. "12x18 in"); empty = every size. */
+  sizes: z.array(z.string().min(1).max(40)).max(40).default([]),
+  /** A design per frame size, printed when the calendar is chosen (falls back to `templateId`). */
+  templatesBySize: z.record(z.string().min(1).max(40), z.string().min(1).max(200)).default({}),
 });
 export type CalendarAddon = z.infer<typeof CalendarAddonSchema>;
 
@@ -27,6 +39,32 @@ export type CalendarAddon = z.infer<typeof CalendarAddonSchema>;
 export function calendarOffer(product: { calendarAddon?: Partial<CalendarAddon> | null }): CalendarAddon | null {
   const c = CalendarAddonSchema.safeParse(product.calendarAddon ?? null);
   return c.success && c.data.enabled ? c.data : null;
+}
+
+/** The calendar this frame size offers (null when the product has none, or not for this size). */
+export function calendarForSize(product: { calendarAddon?: Partial<CalendarAddon> | null }, sizeLabel: string | null | undefined): CalendarAddon | null {
+  const offer = calendarOffer(product);
+  if (!offer) return null;
+  if (offer.sizes.length > 0 && (!sizeLabel || !offer.sizes.includes(sizeLabel))) return null;
+  return offer;
+}
+
+/** The design printed with the calendar for this size, if the product sets one. */
+export function calendarTemplateIdFor(offer: CalendarAddon, sizeLabel: string | null | undefined): string | null {
+  return (sizeLabel && offer.templatesBySize[sizeLabel]) || offer.templateId || null;
+}
+
+/**
+ * Where the calendar picture sits on the design for a print of this size (fractions of the design). With a real size
+ * in inches it keeps that size on every frame size; otherwise the fixed `padBox` is used.
+ */
+export function calendarPadBox(offer: CalendarAddon, printIn: { width: number; height: number } | null): { x: number; y: number; w: number; h: number } | null {
+  if (!offer.padSizeIn || !printIn || printIn.width <= 0 || printIn.height <= 0) return offer.padBox;
+  const w = Math.min(1, offer.padSizeIn.w / printIn.width);
+  const h = Math.min(1, offer.padSizeIn.h / printIn.height);
+  const y = offer.padBottomIn !== null ? 1 - offer.padBottomIn / printIn.height - h : (offer.padCenterY ?? 0.5) - h / 2;
+  const clamp = (v: number, size: number) => Math.min(Math.max(v, 0), 1 - size);
+  return { x: clamp(offer.padCenterX - w / 2, w), y: clamp(y, h), w, h };
 }
 
 export const ProductSchema = z.object({

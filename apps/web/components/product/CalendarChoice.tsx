@@ -25,7 +25,7 @@ export function CalendarChoice({ offer, on, onChange, productNoun = 'Photo Frame
   }
   const options = [
     { value: false, name: `${productNoun} only`, note: 'Just the frame' },
-    { value: true, name: `${productNoun} + ${offer.label}`, note: `+${formatPaise(offer.price)}` },
+    { value: true, name: `${productNoun} + ${offer.label}`, note: offer.price > 0 ? `+${formatPaise(offer.price)}` : 'Free, no extra charge' },
   ];
   return (
     <section className="my-4 overflow-hidden rounded-2xl border border-gold/50 bg-gradient-to-br from-[#fff8e6] to-paper" data-testid="calendar-choice" aria-labelledby="calendar-heading">

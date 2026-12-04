@@ -1,15 +1,14 @@
 /**
- * One-time setup for the 2027 daily calendar (owner's brief, 2026-12-02). Uses the shop's OWN admin code paths
- * (design versions, product setup), so the result is exactly what the Admin screens would make, and everything stays
- * editable in Admin afterwards. Safe to run again: each step checks first.
+ * One-time setup for the 2027 daily calendar (owner's briefs of 2026-12-02 and 2026-12-04). Uses the shop's OWN admin
+ * code paths (design versions, product setup), so the result is what the Admin screens would make, and everything stays
+ * editable in Admin. Safe to run again: each step checks first.
  *
- *  1. Uploads the calendar pad picture, the Vijay "with calendar" design and the Murugan pictures to the media library.
- *  2. Vijay ("One Last Vijay Photo Frame"): removes the movie-ticket space (owner's decision) by publishing a new
- *     design version without it; adds a "with calendar" design (centre space left for the pad); turns the
- *     calendar on at ₹99 with that design.
- *  3. "Your Photo Frame": turns the calendar on at ₹99; the pad is shown at the bottom centre of the customer's photo.
- *  4. Creates "Lord Murugan 2027 Calendar Frame" (calendar included) as a DRAFT: its print file must still be replaced
- *     with the owner's original design before it is published.
+ *  1. Vijay ("One Last Vijay Photo Frame"): removes the movie-ticket space (owner's decision); adds the "with calendar"
+ *     design (centre space left for the calendar); calendar FREE, 4" x 3.5", on 12x18 and 16x24.
+ *  2. "Your Photo Frame": A3 (12x18 and 18x12) Rs 555; new A4 (8x12 and 12x8) Rs 444; A2 and 16x20 unchanged. Calendar
+ *     (no extra charge) on the portrait sizes, below the customer's photo: each size gets a design whose photo space
+ *     stops above a 4" strip, so preview and print match. Delivery Rs 60 anywhere (a delivery rule for this product).
+ *  3. Lord Murugan: removed from the catalogue (archived, never deleted, so any order keeps its record).
  *
  * Run (local emulators):
  *   cd apps/web && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 \
@@ -35,12 +34,17 @@ const VIJAY_ID = 'iSJ2smF9IpXzCmQjxZZM';
 const VIJAY_TICKET_TEMPLATE = 'col-one-last-vijay-ticket';
 const VIJAY_CALENDAR_TEMPLATE = 'col-one-last-vijay-calendar';
 const YOUR_PHOTO_ID = 'rf7rEI7xA2dhZuIqxMo4';
-const MURUGAN_SLUG = 'lord-murugan-2027-calendar-frame';
 const ASSETS = path.join(__dirname, 'calendar-assets');
 
-const PAD_BOX_VIJAY = { x: 0.299, y: 0.792, w: 0.332, h: 0.194 };
-const PAD_BOX_YOUR_PHOTO = { x: 0.293, y: 0.742, w: 0.355, h: 0.258 };
-const PAD_BOX_MURUGAN = { x: 0.233, y: 0.667, w: 0.586, h: 0.333 };
+// The calendar is 4" wide and 3.5" high (owner). On Vijay it sits centred in the poster's white space (whose centre is
+// at 46.5% across and 88.9% down); on Your Photo Frame it sits centred 0.25" above the bottom, under the photo.
+const PAD_SIZE_IN = { w: 4, h: 3.5 };
+const STRIP_IN = 4; // the photo stops this far above the bottom edge: 3.5" calendar + 0.25" above and below
+const VIJAY_CAL_SIZES = ['12x18 in', '16x24 in'];
+const YOUR_PHOTO_CAL_SIZES = ['8x12 in', '12x18 in', '16x20 in', '16x24 in'];
+const A3_PRICE = 55500;
+const A4_PRICE = 44400;
+const DELIVERY_RULE_ID = 'your-photo-frame-60';
 
 const log = (...a: unknown[]) => console.log(dryRun ? '[dry run]' : '', ...a);
 
@@ -72,13 +76,19 @@ async function main() {
   const base = {
     enabled: true,
     included: false,
-    price: 9900,
+    price: 0,
     label: '2027 Daily Calendar',
-    heading: 'Make your frame more special: add a 2027 Daily Calendar!',
+    heading: 'Add a 2027 Daily Calendar to your frame',
     description: 'A tear-off daily calendar fixed to your frame by our team, so your frame is also your calendar all year.',
     padImageUrl: '',
     padBox: null as null | { x: number; y: number; w: number; h: number },
     templateId: null as string | null,
+    padSizeIn: PAD_SIZE_IN,
+    padCenterX: 0.5,
+    padCenterY: null as number | null,
+    padBottomIn: null as number | null,
+    sizes: [] as string[],
+    templatesBySize: {} as Record<string, string>,
   };
 
   const pad = await uploadMedia(db, 'calendar-pad-2027.png', 'calendar-pad', '2027 daily calendar pad');
@@ -123,86 +133,119 @@ async function main() {
     log('Vijay: calendar design published', draft.id);
   } else log('Vijay: calendar design already there');
 
-  const vijayAddon = { ...base, enabled: true, included: false, price: 9900, label: '2027 Daily Calendar', heading: 'Make your frame more special: add a 2027 Daily Calendar!', padImageUrl: pad.url, padBox: PAD_BOX_VIJAY, templateId: VIJAY_CALENDAR_TEMPLATE };
-  // The ticket is gone (owner's decision): the shop texts that offered it now offer the calendar, and the finished design
-  // (no customer photo any more) is shown again, so the customer sees the calendar version before ordering.
+  const vijayAddon = { ...base, heading: 'Add a 2027 Daily Calendar to your frame', padImageUrl: pad.url, padCenterX: 0.465, padCenterY: 0.889, templateId: VIJAY_CALENDAR_TEMPLATE, sizes: VIJAY_CAL_SIZES };
+  // The ticket is gone (owner's decision): the shop texts that offered it now offer the (free) calendar, and the
+  // finished design (no customer photo any more) is shown again, so the customer sees the calendar version.
   const swap = (list: unknown, replacement: string) =>
-    Array.isArray(list) ? [...new Set(list.map((x) => (typeof x === 'string' && /ticket/i.test(x) ? replacement : x)))] : list;
+    Array.isArray(list) ? [...new Set(list.map((x) => (typeof x === 'string' && /ticket|calendar/i.test(x) ? replacement : x)))] : list;
+  const calendarFaq = { question: 'Can I add a 2027 daily calendar?', answer: 'Yes, free. Choose "Photo Frame + 2027 Daily Calendar" on this page (12x18 and 16x24). Our team fixes a 4" x 3.5" tear-off daily calendar in the white space of the poster. The price stays the same.' };
   const faq = Array.isArray(vijay.faq)
-    ? (vijay.faq as Array<{ question: string; answer: string }>).map((f) =>
-        /ticket/i.test(f.question + f.answer)
-          ? { question: 'Can I add a 2027 daily calendar?', answer: 'Yes. Choose "Photo Frame + 2027 Daily Calendar" on this page (₹99 extra). Our team fixes a tear-off daily calendar in the space below the poster.' }
-          : f
-      ).filter((f, i, all) => all.findIndex((g) => g.question === f.question) === i) // one calendar question, not two
+    ? (vijay.faq as Array<{ question: string; answer: string }>)
+        .map((f) => (/ticket|calendar/i.test(f.question + f.answer) ? calendarFaq : f))
+        .filter((f, i, all) => all.findIndex((g) => g.question === f.question) === i) // one calendar question, not two
     : vijay.faq;
   const texts = {
-    badges: swap(vijay.badges, '2027 calendar option'),
-    highlights: swap(vijay.highlights, 'Optional 2027 daily calendar fixed to the frame'),
-    howItWorks: swap(vijay.howItWorks, 'Optional: add a 2027 daily calendar (₹99)'),
+    badges: swap(vijay.badges, 'Free 2027 calendar option'),
+    highlights: swap(vijay.highlights, 'Optional free 2027 daily calendar fixed to the frame'),
+    howItWorks: swap(vijay.howItWorks, 'Optional: add a free 2027 daily calendar'),
     faq,
     customerPreview: { hidden: false },
   };
   if (!dryRun) await vijayRef.update({ calendarAddon: vijayAddon, photoSlots: 0, ...texts, updatedAt: new Date() });
-  log('Vijay: calendar on at ₹99');
+  log('Vijay: calendar on, free, sizes', VIJAY_CAL_SIZES.join(', '));
 
-  // ---- Your Photo Frame
-  const yourRef = db.collection('products').doc(YOUR_PHOTO_ID);
-  if ((await yourRef.get()).exists) {
-    const addon = { ...base, enabled: true, included: false, price: 9900, label: '2027 Daily Calendar', heading: 'Give your memories a 2027 calendar touch!', padImageUrl: pad.url, padBox: PAD_BOX_YOUR_PHOTO, templateId: null };
-    if (!dryRun) await yourRef.update({ calendarAddon: addon, updatedAt: new Date() });
-    log('Your Photo Frame: calendar on at ₹99');
-  } else log('Your Photo Frame: not found (skipped)');
-
-  // ---- Lord Murugan (new, draft)
-  const existing = await db.collection('products').where('slug', '==', MURUGAN_SLUG).limit(1).get();
-  if (!existing.empty) {
-    log('Murugan: already created', existing.docs[0].id);
-    return;
-  }
-  const art = await uploadMedia(db, 'murugan-design-placeholder.jpg', 'product-artwork', 'Lord Murugan 2027 calendar frame design');
-  const photo = await uploadMedia(db, 'murugan-reference-photo.jpg', 'product-photo', 'Lord Murugan 2027 calendar frame');
+  // ---- Your Photo Frame: prices and the new A4 size, through the editor's own save
   const setup = await import('../lib/catalogue/product-setup');
   const { storageArtworkStore } = await import('../lib/catalogue/artwork-store');
-  // Same sizes, frames and prices as the Vijay frame (owner's decision), read the way the editor reads them.
-  const vijaySetup = await setup.loadProductSetup(db, VIJAY_ID);
-  const frameModelIds = vijaySetup.product.frameModelIds;
-  const rows = vijaySetup.rows
-    .filter((r) => r.isActive)
-    .map((r) => ({ widthIn: r.widthIn, heightIn: r.heightIn, frameModelId: r.frameModelId!, price: r.price, mrp: Math.max(r.price, r.mrp || r.price), cost: r.cost ?? 0, isActive: true }));
-  const body = setup.ProductSetupBodySchema.parse({
-    productType: 'ready_made',
-    title: 'Lord Murugan 2027 Calendar Frame',
-    slug: MURUGAN_SLUG,
-    productCode: 'MURUGAN27',
-    categoryId: vijay.categoryId,
-    subject: 'Lord Murugan',
-    shortDesc: 'Lord Murugan devotional frame with a 2027 daily calendar fixed below the picture.',
-    descriptionHtml: '<p>Arumugam arulidum anudhinamum erumugam. Lord Murugan with his Vel, peacock and rooster, printed and framed by hand, with a 2027 tear-off daily calendar fixed to the frame by our team.</p>',
-    highlights: ['2027 daily calendar included', 'Premium print, framed by hand', 'Ready to hang'],
-    howItWorks: [],
-    careText: '',
-    faq: [],
-    badges: [],
-    occasionTags: [],
-    status: 'draft',
-    isFeatured: false,
-    allowsTextPersonalization: false,
-    dispatchDaysMin: 2,
-    dispatchDaysMax: 4,
-    seo: { title: 'Lord Murugan 2027 Calendar Photo Frame', description: 'Lord Murugan devotional photo frame with a 2027 daily calendar.', focusKeyword: 'lord murugan photo frame', keywords: [], imageAlt: 'Lord Murugan 2027 calendar frame', noindex: false },
-    frameModelIds,
-    rows,
-    gallery: [{ mediaId: photo.id, alt: 'Lord Murugan 2027 calendar frame', auto: false }],
-    autoPhotoKey: null,
-    artworkMediaId: art.id,
-    calendarAddon: { ...base, enabled: true, included: true, price: 0, label: '2027 Daily Calendar', heading: '', description: 'A 2027 tear-off daily calendar comes fixed to every frame.', padImageUrl: pad.url, padBox: PAD_BOX_MURUGAN, templateId: null },
+  const yourRef = db.collection('products').doc(YOUR_PHOTO_ID);
+  if (!(await yourRef.get()).exists) throw new Error('Your Photo Frame not found');
+  const loaded = await setup.loadProductSetup(db, YOUR_PHOTO_ID);
+  const rows = loaded.rows.map((r) => {
+    const { key: _k, legacyFinish: _l, ...row } = r as typeof r & { key?: string; legacyFinish?: unknown };
+    void _k;
+    void _l;
+    const a3 = (row.widthIn === 12 && row.heightIn === 18) || (row.widthIn === 18 && row.heightIn === 12);
+    return a3 ? { ...row, price: A3_PRICE, mrp: Math.max(row.mrp || 0, A3_PRICE) } : row;
   });
-  if (dryRun) {
-    log('Murugan: would create (draft)', body.rows.length, 'sizes');
-    return;
+  const model = rows.find((r) => r.isActive)?.frameModelId;
+  for (const [w, h] of [[8, 12], [12, 8]] as const) {
+    if (!rows.some((r) => r.widthIn === w && r.heightIn === h && r.frameModelId === model)) {
+      rows.push({ widthIn: w, heightIn: h, frameModelId: model!, price: A4_PRICE, mrp: A4_PRICE, cost: 0, isActive: true } as (typeof rows)[number]);
+    }
   }
-  const result = await setup.saveProductSetup(db, storageArtworkStore(), null, body);
-  log('Murugan: created as DRAFT', result.productId, 'warnings:', result.warnings);
+  // The editor's save accepts exactly the fields of its form: unwrap the checks to read them.
+  let inner: unknown = setup.ProductSetupBodySchema;
+  while (inner && !(inner as { shape?: unknown }).shape && (inner as { _def?: { schema?: unknown } })._def?.schema) inner = (inner as { _def: { schema: unknown } })._def.schema;
+  const keys = Object.keys((inner as { shape?: Record<string, unknown> }).shape ?? {});
+  const fromProduct = Object.fromEntries(Object.entries(loaded.product).filter(([k]) => keys.includes(k)));
+  const body = setup.ProductSetupBodySchema.parse({
+    ...fromProduct,
+    rows,
+    gallery: loaded.gallery.filter((g) => g.mediaId).map((g) => ({ mediaId: g.mediaId!, alt: g.alt, auto: Boolean(g.auto), ...(g.role && { role: g.role }) })),
+    artworkMediaId: null,
+    collageTemplateId: null,
+    calendarAddon: loaded.product.calendarAddon ?? null,
+  });
+  if (!dryRun) {
+    const result = await setup.saveProductSetup(db, storageArtworkStore(), YOUR_PHOTO_ID, body);
+    log('Your Photo Frame: A3 Rs 555, A4 Rs 444 saved', result.warnings.length ? result.warnings : '');
+  } else log('Your Photo Frame: would save', rows.length, 'rows');
+
+  // ---- Your Photo Frame: a calendar design per portrait size (photo stops above a 4" strip)
+  const { buildAssetExists } = await import('../lib/personalization-template-http');
+  const variants = (await yourRef.collection('variants').where('isActive', '==', true).get()).docs.map((d) => d.data() as { sizeLabel: string; heightIn: number; widthIn: number; personalizationTemplateId?: string });
+  const templatesBySize: Record<string, string> = {};
+  for (const label of YOUR_PHOTO_CAL_SIZES) {
+    const v = variants.find((x) => x.sizeLabel === label);
+    if (!v) {
+      log('Your Photo Frame: no', label, 'size (skipped)');
+      continue;
+    }
+    const baseId = v.personalizationTemplateId ?? loaded.product.collageTemplateId;
+    const baseT = baseId ? await templates.getLatestPublished(db, baseId) : null;
+    if (!baseT) throw new Error(`No design for ${label}`);
+    const keep = 1 - STRIP_IN / v.heightIn;
+    const id = `${YOUR_PHOTO_ID}-cal-${v.widthIn}x${v.heightIn}`;
+    templatesBySize[label] = id;
+    if (await templates.getLatestPublished(db, id).catch(() => null)) continue;
+    const design = {
+      ...baseT,
+      id,
+      name: `Your Photo Frame ${label} with 2027 calendar`,
+      photoSlots: baseT.photoSlots.map((p) => ({ ...p, y: p.y * keep, height: p.height * keep })),
+      textSlots: baseT.textSlots.map((t) => ({ ...t, y: t.y * keep, height: t.height * keep })),
+    };
+    if (dryRun) continue;
+    const draft = await templates.createDraft(db, design);
+    await templates.transitionStatus(db, draft.id, draft.version, 'review');
+    await templates.transitionStatus(db, draft.id, draft.version, 'published', { validate: { assetExists: await buildAssetExists(db, draft) } });
+    log('Your Photo Frame: calendar design', id, 'published');
+  }
+  const yourAddon = { ...base, heading: 'Add a 2027 Daily Calendar to your photo frame', padImageUrl: pad.url, padCenterX: 0.5, padBottomIn: 0.25, sizes: Object.keys(templatesBySize), templatesBySize };
+  if (!dryRun) await yourRef.update({ calendarAddon: yourAddon, updatedAt: new Date() });
+  log('Your Photo Frame: calendar on (no extra charge), sizes', Object.keys(templatesBySize).join(', '));
+
+  // ---- Your Photo Frame: Rs 60 delivery anywhere (owner), a delivery rule only for this product
+  const rule = { name: 'Your Photo Frame: Rs 60 anywhere', enabled: true, priority: 10, productIds: [YOUR_PHOTO_ID], categoryIds: [], comboIds: [], pincodes: [], pincodeRanges: [], states: [], minOrderValue: null, maxOrderValue: null, charge: 6000, blocked: false };
+  if (!dryRun) {
+    await db.collection('shippingRules').doc(DELIVERY_RULE_ID).set({ ...rule, updatedAt: new Date().toISOString(), updatedBy: 'calendar-setup' }, { merge: true });
+    const cfg = db.collection('shippingRuleConfig').doc('settings');
+    const current = (await cfg.get()).data() as { enabled?: boolean; mode?: string } | undefined;
+    if (!current?.enabled) await cfg.set({ enabled: true, mode: current?.mode === 'sum' ? 'sum' : 'highest', updatedAt: new Date().toISOString(), updatedBy: 'calendar-setup' });
+  }
+  log('Your Photo Frame: delivery Rs 60 anywhere (rule', DELIVERY_RULE_ID + ')');
+
+  // ---- Lord Murugan: removed (archived, so any order that has it keeps its record)
+  const murugan = await db.collection('products').where('slug', '==', 'lord-murugan-2027-calendar-frame').get();
+  for (const doc of murugan.docs) {
+    if (!dryRun) {
+      await doc.ref.update({ status: 'archived', isActive: false, isFeatured: false, updatedAt: new Date() });
+      const vs = await doc.ref.collection('variants').get();
+      for (const v of vs.docs) await v.ref.update({ isActive: false });
+    }
+    log('Lord Murugan: archived', doc.id);
+  }
+  if (murugan.empty) log('Lord Murugan: not in this database (nothing to remove)');
 }
 
 main().catch((e) => {

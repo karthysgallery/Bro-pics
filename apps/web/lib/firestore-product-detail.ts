@@ -1,7 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from './firebase-admin';
 import { serializeDoc } from './serialize-doc';
-import { toPublicReview, type Product, type Variant, type ProductMedia, type Review, type PublicReview, type Category, type FrameTemplate, type PersonalizationTemplate } from '@bro-pics/shared';
+import { calendarOffer, toPublicReview, type Product, type Variant, type ProductMedia, type Review, type PublicReview, type Category, type FrameTemplate, type PersonalizationTemplate } from '@bro-pics/shared';
 import { getLatestPublished } from './personalization-templates';
 import { getDefaultSamplePhotos } from './catalogue/default-sample-photos';
 
@@ -187,10 +187,16 @@ export async function getPersonalizationTemplatesByVariant(
   return byVariant;
 }
 
-/** The design printed when the customer adds the product's daily calendar (Product.calendarAddon.templateId), if any. */
-export async function getCalendarTemplate(product: Product): Promise<PersonalizationTemplate | null> {
-  const id = (product as { calendarAddon?: { enabled?: boolean; templateId?: string | null } }).calendarAddon;
-  if (!id?.enabled || !id.templateId) return null;
-  const template = await getLatestPublished(getFirestore(getAdminApp()), id.templateId).catch(() => null);
-  return template ? (JSON.parse(JSON.stringify(template)) as PersonalizationTemplate) : null;
+/** The designs printed when the customer adds the product's daily calendar (default and per size), by design id. */
+export async function getCalendarTemplates(product: Product): Promise<Record<string, PersonalizationTemplate>> {
+  const offer = calendarOffer(product as never);
+  if (!offer) return {};
+  const ids = [...new Set([offer.templateId, ...Object.values(offer.templatesBySize)].filter((x): x is string => Boolean(x)))];
+  const db = getFirestore(getAdminApp());
+  const out: Record<string, PersonalizationTemplate> = {};
+  for (const id of ids) {
+    const template = await getLatestPublished(db, id).catch(() => null);
+    if (template) out[id] = JSON.parse(JSON.stringify(template)) as PersonalizationTemplate;
+  }
+  return out;
 }

@@ -3,7 +3,9 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PersonalizationStateSchema,
-  calendarOffer,
+  calendarForSize,
+  calendarPadBox,
+  calendarTemplateIdFor,
   checkCompleteness,
   type CalendarAddon,
   deserializeState,
@@ -52,8 +54,8 @@ export interface TemplateProductLayoutProps {
   frameModels?: PublicFrameModel[];
   /** Product photos, shown as a strip under the preview. */
   media?: ProductMedia[];
-  /** The design printed when the customer adds the product's daily calendar (Product.calendarAddon.templateId). */
-  calendarTemplate?: PersonalizationTemplate | null;
+  /** The designs printed when the customer adds the product's daily calendar, by design id (see calendarTemplateIdFor). */
+  calendarTemplates?: Record<string, PersonalizationTemplate>;
 }
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
@@ -68,10 +70,13 @@ export function TemplateProductLayout(props: TemplateProductLayoutProps) {
   // The daily calendar choice lives here, above the editing session: choosing it may switch to the product's calendar
   // design, and the customer's photos and edits are carried over (never lost) either way.
   const comboFrame = useComboFrame();
-  const offer = comboFrame ? null : calendarOffer(props.product);
+  // Only on the frame sizes the product offers it for (e.g. not on a size too small for the calendar).
+  const offer = comboFrame ? null : calendarForSize(props.product, props.selectedVariant.sizeLabel);
   const [calendarChosen, setCalendarChosen] = useState(false);
   const calendarOn = Boolean(offer && (offer.included || calendarChosen));
-  const template = calendarOn && props.calendarTemplate ? props.calendarTemplate : props.template;
+  const calendarTemplateId = offer ? calendarTemplateIdFor(offer, props.selectedVariant.sizeLabel) : null;
+  const calendarTemplate = calendarTemplateId ? props.calendarTemplates?.[calendarTemplateId] : undefined;
+  const template = calendarOn && calendarTemplate ? calendarTemplate : props.template;
   const initialState = carried.current && carried.current.templateId + carried.current.templateVersion !== template.id + template.version
     ? carryOverState(carried.current, template).state
     : carried.current;
@@ -87,6 +92,13 @@ export function TemplateProductLayout(props: TemplateProductLayoutProps) {
       }}
     />
   );
+}
+
+/** The calendar picture and its place on this frame size, when the customer has the calendar. */
+function padFor(calendar: { offer: CalendarAddon; on: boolean } | null | undefined, variant: Pick<Variant, 'widthIn' | 'heightIn'>) {
+  if (!calendar?.on || !calendar.offer.padImageUrl) return null;
+  const box = calendarPadBox(calendar.offer, variant.widthIn && variant.heightIn ? { width: variant.widthIn, height: variant.heightIn } : null);
+  return box ? { src: calendar.offer.padImageUrl, box } : null;
 }
 
 interface SessionProps extends TemplateProductLayoutProps {
@@ -316,7 +328,7 @@ function TemplateEditorSession({
     }
     if (!dataUrl) return undefined;
     // With the daily calendar: the saved picture shows the pad where the workshop fixes it (cart, order pages).
-    const pad = calendar?.on && calendar.offer.padImageUrl && calendar.offer.padBox ? { src: calendar.offer.padImageUrl, box: calendar.offer.padBox } : null;
+    const pad = padFor(calendar, selectedVariant);
     if (pad) dataUrl = await withPad(dataUrl, pad);
     try {
       const res = await fetch('/api/uploads/preview', {
@@ -460,7 +472,7 @@ function TemplateEditorSession({
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
         <div ref={previewRef} className="min-w-0 lg:self-stretch">
-        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={calendar?.on && calendar.offer.padImageUrl && calendar.offer.padBox ? { src: calendar.offer.padImageUrl, box: calendar.offer.padBox } : null} />
+        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} />
         </div>
         <BuyBox
           product={product}

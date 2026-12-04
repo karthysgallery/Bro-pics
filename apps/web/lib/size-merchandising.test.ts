@@ -31,3 +31,10 @@ describe('defaultVariant', () => {
     expect((defaultVariant(vs) as unknown as { id: string }).id).toBe('a');
   });
 });
+
+describe('default size with a smaller landscape size first', () => {
+  it('still opens on the portrait 12x18', () => {
+    const v = (id: string, w: number, h: number) => ({ id, widthIn: w, heightIn: h, stockStatus: 'in_stock', frameColour: 'Brown' });
+    expect(defaultVariant([v('a4l', 12, 8), v('a4p', 8, 12), v('a3l', 18, 12), v('a3p', 12, 18)] as never)?.id).toBe('a3p');
+  });
+});

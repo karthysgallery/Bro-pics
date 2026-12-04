@@ -30,10 +30,12 @@ export function defaultVariant<V extends Pick<Variant, 'id' | 'widthIn' | 'heigh
   const firstInStock = variants.find((v) => v.stockStatus === 'in_stock') ?? null;
   const twelveEighteen = variants.filter((v) => v.stockStatus === 'in_stock' && is12x18(v));
   if (twelveEighteen.length) {
-    const sameLook = firstInStock
-      ? twelveEighteen.find((v) => v.frameColour === firstInStock.frameColour && (v.widthIn > v.heightIn) === (firstInStock.widthIn > firstInStock.heightIn))
-      : undefined;
-    return sameLook ?? twelveEighteen[0];
+    // Portrait first (the usual way a photo frame is shown), in the first frame colour; a smaller size added later
+    // (e.g. a landscape A4) never turns the page to landscape by itself.
+    const colour = firstInStock?.frameColour;
+    const sameColour = twelveEighteen.filter((v) => !colour || v.frameColour === colour);
+    const pool = sameColour.length ? sameColour : twelveEighteen;
+    return pool.find((v) => v.heightIn >= v.widthIn) ?? pool[0];
   }
   return firstInStock ?? variants[0] ?? null;
 }

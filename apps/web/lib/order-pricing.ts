@@ -133,7 +133,7 @@ export async function computeOrderPricing(
       const snap = await db.collection('products').doc(productId).get();
       if (!snap?.exists) return;
       const offer = calendarOffer((snap.data() as { calendarAddon?: unknown }) as never);
-      if (offer) calendarByProductId.set(productId, { price: offer.price, included: offer.included, label: offer.label });
+      if (offer) calendarByProductId.set(productId, { price: offer.price, included: offer.included, label: offer.label, sizes: offer.sizes });
     })
   );
 

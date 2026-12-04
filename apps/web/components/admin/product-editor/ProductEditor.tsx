@@ -1030,6 +1030,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
               onChange={(calendarAddon) => set({ calendarAddon })}
               upload={upload}
               previewImageUrl={s.artwork?.url ?? (s as { primaryImageUrl?: string }).primaryImageUrl ?? null}
+              sizeLabels={[...new Set(s.rows.filter((r) => r.isActive).map((r) => `${r.widthIn}x${r.heightIn} in`))]}
             />
             {s.productType !== 'ready_made' && (
               <div className="mt-4 rounded-2xl border border-line p-4">

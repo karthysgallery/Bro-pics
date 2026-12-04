@@ -49,8 +49,8 @@ export interface ProductDetailClientProps {
   // template designs), by variant id. A variant listed here gets the template
   // editor; every other variant keeps the classic editor above.
   personalizationTemplatesByVariant?: Record<string, PersonalizationTemplate>;
-  /** The design printed when the customer adds the daily calendar (when the product has one). */
-  calendarTemplate?: PersonalizationTemplate | null;
+  /** The designs printed when the customer adds the daily calendar, by design id. */
+  calendarTemplates?: Record<string, PersonalizationTemplate>;
   // Frame models this product offers (Admin → Frame models), shown as the frame choice with their photos.
   frameModels?: PublicFrameModel[];
   // [FE-16] Set from the cart drawer's Edit link (?edit=). Rehydrates the
@@ -121,7 +121,7 @@ export function ProductDetailClient({
   media,
   initialTemplatesByVariant,
   personalizationTemplatesByVariant = {},
-  calendarTemplate = null,
+  calendarTemplates = {},
   frameModels = [],
   editPersonalizationId,
   initialVariantId,
@@ -1044,7 +1044,7 @@ export function ProductDetailClient({
         editPersonalizationId={editPersonalizationId}
         frameModels={frameModels}
         media={media}
-        calendarTemplate={calendarTemplate}
+        calendarTemplates={calendarTemplates}
       />
     );
   }
