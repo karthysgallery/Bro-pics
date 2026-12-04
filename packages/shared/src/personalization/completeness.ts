@@ -52,6 +52,15 @@ export interface CompletenessOptions {
  */
 export const LOW_RES_CONFIRMATION_REQUIRED = false;
 
+/**
+ * Feature flag: show the customer any photo-quality / DPI indicator (the coloured dots, "Sharp / Good / Low
+ * resolution (N DPI)", the Print Quality Notice under the buy buttons, the legacy DPI badge and its toasts)?
+ * Switched OFF on 2026-12-04 at the owner's request, for every frame product. Only the visible indicators are hidden:
+ * quality is still worked out (the order keeps its dpi band, the print renderer is unchanged). Set back to true to show
+ * them again.
+ */
+export const PHOTO_QUALITY_INDICATOR_VISIBLE = false;
+
 export function checkCompleteness(template: PersonalizationTemplate, state: PersonalizationState, options: CompletenessOptions = {}): Completeness {
   const blockers: string[] = [];
   const warnings: string[] = [];

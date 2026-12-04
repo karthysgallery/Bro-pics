@@ -64,7 +64,7 @@ export default async function PictureQualityGuidePage() {
             Upload the full-resolution photo from your camera or phone. Avoid screenshots, social-media downloads and heavily compressed files.
           </p>
           <p>
-            The Studio checks the effective DPI after cropping. Bigger prints need more pixels. A closer crop can reduce resolution.
+            Bigger prints need more pixels, and a closer crop uses fewer of them, so start from the largest copy you have.
           </p>
           <div className="pt-2">
             <span className="inline-flex items-center px-4 py-1.5 rounded-full border border-green-300 bg-green-50 text-green-800 text-xs font-semibold">

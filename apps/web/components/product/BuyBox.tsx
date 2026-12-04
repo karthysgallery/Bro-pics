@@ -23,7 +23,7 @@ import { HelpCallout } from './HelpCallout';
 import { useBusinessContact, whatsappLink } from '../../lib/business-contact';
 import { priceWithOffer, useFestiveOffer } from '../theme/FestiveOfferContext';
 import { PincodeChecker } from '../checkout/PincodeChecker';
-import { titleBadge } from '@bro-pics/shared';
+import { PHOTO_QUALITY_INDICATOR_VISIBLE, titleBadge } from '@bro-pics/shared';
 import { useProductPageFacts } from './ProductPageFactsContext';
 import { ProductOfferCard } from './ProductOfferCard';
 import { StockIndicator } from './StockIndicator';
@@ -515,7 +515,7 @@ export function BuyBox({
             {buyNowBusy ? 'Opening checkout…' : 'Buy now'}
           </Button>
         )}
-        {printQualityNotice && <PrintQualityNotice />}
+        {printQualityNotice && PHOTO_QUALITY_INDICATOR_VISIBLE && <PrintQualityNotice />}
       </div>
 
       {/* Accordions */}

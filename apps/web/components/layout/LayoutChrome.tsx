@@ -9,6 +9,7 @@ import { CartDrawer } from './CartDrawer';
 import { WhatsAppButton } from './WhatsAppButton';
 import { AnnouncementBar } from './AnnouncementBar';
 import { ConsentBanner } from './ConsentBanner';
+import { OfferPopup } from '../offers/OfferPopup';
 import { freeShippingPromise, useShippingSettings } from '../../lib/use-shipping-settings';
 import { activeThemeOffer, type ThemeDecor, type ThemeOffer } from '@bro-pics/shared';
 import { useBusinessContact } from '../../lib/business-contact';
@@ -113,6 +114,7 @@ export function LayoutChrome({
         <WhatsAppButton phoneNumber={contact.whatsappDigits} message="Hi, I have a question about a KarthysGallery order." />
       )}
       <ConsentBanner />
+      <OfferPopup />
     </FestiveOfferProvider>
   );
 }

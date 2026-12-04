@@ -8,6 +8,9 @@ import { ToastProvider } from '../ui/Toast';
 import { PhotoCropModal } from './PhotoCropModal';
 import { PhotoSlotCard } from './PhotoSlotCard';
 
+// These tests cover the photo-quality indicators, which are switched off for customers (PHOTO_QUALITY_INDICATOR_VISIBLE).
+vi.mock('@bro-pics/shared', async (importOriginal) => ({ ...(await importOriginal<typeof import('@bro-pics/shared')>()), PHOTO_QUALITY_INDICATOR_VISIBLE: true }));
+
 vi.mock('../editor/EditorCanvas', () => ({
   EditorCanvas: (props: Record<string, unknown>) => {
     useEffect(() => {

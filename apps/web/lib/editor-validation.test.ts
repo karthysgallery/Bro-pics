@@ -41,6 +41,13 @@ describe('validateSlotsComplete', () => {
     expect(result.complete).toBe(false);
     expect(result.reason).toMatch(/slot 2/i);
   });
+
+  it('lets a red-tier photo through when low-dpi confirmation is switched off (quality indicator hidden)', () => {
+    const slots = new Map([[0, { effectiveDpi: 40, confirmedLowDpi: false }]]);
+    expect(validateSlotsComplete(1, slots, { requireLowDpiConfirmation: false }).complete).toBe(true);
+    // A missing photo still blocks.
+    expect(validateSlotsComplete(2, slots, { requireLowDpiConfirmation: false }).reason).toMatch(/slot 2 has no photo/i);
+  });
 });
 
 describe('validateTextFieldsComplete [FE-12]', () => {

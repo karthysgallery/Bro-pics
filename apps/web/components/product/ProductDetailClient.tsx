@@ -15,6 +15,7 @@ import {
   EDITOR_CANVAS_SIZE,
   legacySlotDpi,
   dpiTier,
+  PHOTO_QUALITY_INDICATOR_VISIBLE,
   type RotationDeg,
 } from '@bro-pics/shared';
 import { selectGalleryMedia } from '../../lib/gallery-media';
@@ -611,7 +612,7 @@ export function ProductDetailClient({
     prevRectsRef.current = currentRects;
 
     setSlots(next);
-    if (worsenedSlots.length > 0) {
+    if (PHOTO_QUALITY_INDICATOR_VISIBLE && worsenedSlots.length > 0) {
       showToast(
         worsenedSlots.length === 1
           ? `Photo quality for slot ${worsenedSlots[0] + 1} is lower on this size/colour — check before adding to cart.`
@@ -624,7 +625,7 @@ export function ProductDetailClient({
 
   const activeSlot = slots.get(activeSlotIndex);
   const activeRect = template?.printableRects.find((r) => r.slotIndex === activeSlotIndex);
-  const activeSlotIsRed = activeSlot !== undefined && dpiTier(activeSlot.effectiveDpi, activeRect) === 'red';
+  const activeSlotIsRed = PHOTO_QUALITY_INDICATOR_VISIBLE && activeSlot !== undefined && dpiTier(activeSlot.effectiveDpi, activeRect) === 'red';
 
   const photoCompletion = validateSlotsComplete(
     product.photoSlots,
@@ -633,7 +634,9 @@ export function ProductDetailClient({
         const rect = template?.printableRects.find((r) => r.slotIndex === i);
         return [i, { effectiveDpi: s.effectiveDpi, confirmedLowDpi: s.confirmedLowDpi, minDpi: rect?.minDpi, recommendedDpi: rect?.recommendedDpi }];
       })
-    )
+    ),
+    // With the quality indicator hidden there is nothing to confirm, so a small photo must not block the order.
+    { requireLowDpiConfirmation: PHOTO_QUALITY_INDICATOR_VISIBLE }
   );
   // [FE-12] A required text zone blocks Add to Cart the same way an
   // empty photo slot already does — checked after photo completion so

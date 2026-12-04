@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ENGLISH_ONLY_MESSAGE, FONT_MAP, LOW_RES_CONFIRMATION_REQUIRED, formatCalendarDate, isEnglishText, parseCalendarDate, parseSpotifyLink, type CalendarSlot, type TextSlot } from '@bro-pics/shared';
+import { ENGLISH_ONLY_MESSAGE, FONT_MAP, LOW_RES_CONFIRMATION_REQUIRED, PHOTO_QUALITY_INDICATOR_VISIBLE, formatCalendarDate, isEnglishText, parseCalendarDate, parseSpotifyLink, type CalendarSlot, type TextSlot } from '@bro-pics/shared';
 import { ColorPicker } from '../ui/ColorPicker';
 import { QUICK_TEXT_COLORS, toHexColor } from '../../lib/text-personalization-options';
 import { Icon } from './icons';
@@ -604,7 +604,7 @@ export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, on
                     )}
                     <span className="absolute left-1 top-1 rounded-full bg-paper/90 px-1.5 text-2xs font-semibold text-ink">{i + 1}</span>
                     {busy && <span className="absolute inset-x-0 bottom-0 h-1 animate-pulse bg-gold" aria-hidden="true" />}
-                    {status?.tier && !busy && (
+                    {PHOTO_QUALITY_INDICATOR_VISIBLE && status?.tier && !busy && (
                       <span className={`absolute right-1 top-1 h-2.5 w-2.5 rounded-full ring-2 ring-paper ${TIER_DOT[status.tier]}`} aria-hidden="true" />
                     )}
                   </button>
@@ -674,7 +674,7 @@ export function CustomizerControls({ customizer, onAddPhotos, onRequestPhoto, on
           </label>
         )}
 
-        {active && activePhoto && activeStatus?.tier && (
+        {PHOTO_QUALITY_INDICATOR_VISIBLE && active && activePhoto && activeStatus?.tier && (
           <div className="space-y-2 rounded-xl border border-line/80 px-3 py-2.5">
             <p className="flex items-center gap-2 text-xs text-ink/75">
               <span className={`h-2.5 w-2.5 rounded-full ${TIER_DOT[activeStatus.tier]}`} aria-hidden="true" />

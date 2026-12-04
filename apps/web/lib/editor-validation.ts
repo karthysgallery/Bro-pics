@@ -29,17 +29,21 @@ export function validateTextFieldsComplete(
  * slot's red-tier (low-quality) photo via its own confirmedLowDpi flag.
  * Confirmation is per-slot and per-photo: it must never silently apply to
  * a different slot, or survive a replacement photo in the same slot.
+ *
+ * `requireLowDpiConfirmation: false` drops the low-DPI gate entirely: the shop passes that while the photo-quality
+ * indicator is hidden, because the customer then has no warning to see and no button to confirm with.
  */
 export function validateSlotsComplete(
   slotCount: number,
-  customizationsBySlot: Map<number, { effectiveDpi: number; confirmedLowDpi: boolean; minDpi?: number; recommendedDpi?: number }>
+  customizationsBySlot: Map<number, { effectiveDpi: number; confirmedLowDpi: boolean; minDpi?: number; recommendedDpi?: number }>,
+  { requireLowDpiConfirmation = true }: { requireLowDpiConfirmation?: boolean } = {}
 ): SlotCompletionResult {
   for (let slotIndex = 0; slotIndex < slotCount; slotIndex++) {
     const customization = customizationsBySlot.get(slotIndex);
     if (!customization) {
       return { complete: false, reason: `Slot ${slotIndex + 1} has no photo yet` };
     }
-    if (dpiTier(customization.effectiveDpi, customization) === 'red' && !customization.confirmedLowDpi) {
+    if (requireLowDpiConfirmation && dpiTier(customization.effectiveDpi, customization) === 'red' && !customization.confirmedLowDpi) {
       return { complete: false, reason: `Slot ${slotIndex + 1} photo DPI is too low for a sharp print` };
     }
   }

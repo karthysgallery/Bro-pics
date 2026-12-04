@@ -22,6 +22,9 @@ let lastEditorCanvasProps: Record<string, unknown> | undefined;
 // Reset in beforeEach so it never leaks into other tests, which all rely on
 // the default (a real preview frame reported synchronously on mount).
 let withholdPreviewFrame = false;
+// These tests cover the photo-quality indicators, which are switched off for customers (PHOTO_QUALITY_INDICATOR_VISIBLE).
+vi.mock('@bro-pics/shared', async (importOriginal) => ({ ...(await importOriginal<typeof import('@bro-pics/shared')>()), PHOTO_QUALITY_INDICATOR_VISIBLE: true }));
+
 vi.mock('../editor/EditorCanvas', () => ({
   EditorCanvas: (props: Record<string, unknown>) => {
     lastEditorCanvasProps = props;

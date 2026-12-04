@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Rect as GeometryRect } from '@bro-pics/shared';
-import { dpiTier, fractionRectToCanvasRect, EDITOR_CANVAS_SIZE } from '@bro-pics/shared';
+import { dpiTier, fractionRectToCanvasRect, EDITOR_CANVAS_SIZE, PHOTO_QUALITY_INDICATOR_VISIBLE } from '@bro-pics/shared';
 import { DpiBadge } from './DpiBadge';
 import type { SlotState } from './PersonalizationEditor';
 
@@ -40,7 +40,7 @@ export function PhotoSlotCard({
 
   const canvasRect = fractionRectToCanvasRect(slotRect, EDITOR_CANVAS_SIZE, EDITOR_CANVAS_SIZE);
   const slotAspectRatio = canvasRect.width / canvasRect.height;
-  const isRedDpi = slot ? dpiTier(slot.effectiveDpi, slotRect) === 'red' : false;
+  const isRedDpi = PHOTO_QUALITY_INDICATOR_VISIBLE && slot ? dpiTier(slot.effectiveDpi, slotRect) === 'red' : false;
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -193,9 +193,11 @@ export function PhotoSlotCard({
             )}
           </div>
 
-          <div className="mt-0.5">
-            <DpiBadge effectiveDpi={slot.effectiveDpi} thresholds={slotRect} />
-          </div>
+          {PHOTO_QUALITY_INDICATOR_VISIBLE && (
+            <div className="mt-0.5">
+              <DpiBadge effectiveDpi={slot.effectiveDpi} thresholds={slotRect} />
+            </div>
+          )}
 
           {isRedDpi && isActive && (
             <label className="flex items-center gap-1.5 text-2xs text-ink/75 mt-1 cursor-pointer">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../../../../lib/auth-context';
 import { useToast } from '../../../../components/ui/Toast';
 import { MediaPickerModal } from '../../../../components/admin/MediaPickerModal';
+import { OfferPopupCard } from '../../../../components/admin/OfferPopupCard';
 
 /**
  * Offers & ads: the homepage offer banner (three pictures, one per screen size), the offer landing page
@@ -229,6 +230,8 @@ export default function OffersAdminPage() {
         <h1 className="font-display text-3xl font-semibold text-ink">Offers &amp; ads</h1>
         <p className="mt-1 text-sm text-ink/60">The home page offer banner, the offer page your ads link to, and Facebook &amp; Instagram ad tracking.</p>
       </div>
+
+      <OfferPopupCard />
 
       <Card
         title="Home page offer banner"

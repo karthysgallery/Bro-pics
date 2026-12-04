@@ -31,6 +31,7 @@ import { useSiteText } from '../../components/layout/SiteTextContext';
 import { useFestiveOffer } from '../../components/theme/FestiveOfferContext';
 import { CheckoutStartEvent, PurchaseEvent, type MetaLine } from '../../components/meta/MetaEvents';
 import { productIdOfVariant, rupees, trackMeta } from '../../lib/meta-pixel';
+import { OFFER_CODE_KEY } from '../../components/offers/OfferPopup';
 import { attributionForOrder } from '../../lib/attribution';
 
 const DELIVERY_METHOD_LABEL: Record<DeliveryMethod, string> = { standard: 'Standard', express: 'Express' };
@@ -66,6 +67,15 @@ export default function CheckoutPage() {
   const [orderId, setOrderId] = useState<string | null>(null);
   const [orderStatus, setOrderStatus] = useState<OrderStatus>(null);
   const [couponCodeInput, setCouponCodeInput] = useState('');
+  // A code the customer copied from the welcome offer popup is filled in for them (they still press Apply).
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(OFFER_CODE_KEY);
+      if (saved && /^[A-Z0-9_-]{3,30}$/.test(saved)) setCouponCodeInput((current) => current || saved);
+    } catch {
+      // Private mode: nothing to fill in.
+    }
+  }, []);
   const festiveOffer = useFestiveOffer();
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number; freeShipping: boolean } | null>(null);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
@@ -214,6 +224,7 @@ export default function CheckoutPage() {
       return;
     }
     setAppliedCoupon({ code, discountPaise: body.discountPaise, freeShipping: body.freeShipping });
+    trackMeta('CouponApplied', { coupon: code.trim().toUpperCase(), value: rupees(body.discountPaise ?? 0), currency: 'INR' });
   };
 
   const handleRemoveCoupon = () => {
@@ -535,7 +546,14 @@ export default function CheckoutPage() {
                 <div className="grid sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Delivery method">
                   {DELIVERY_METHODS.filter((method) => method === 'standard' || shippingSettings.expressEnabled).map((method) => {
                     const methodResult = resolveShipping({ address: selectedAddress, deliveryMethod: method, settings: shippingSettings });
-                    const cost: number | null = methodResult.ok ? methodResult.amount : null;
+                    // The chosen method shows the server's quoted shipping, which also counts per-product delivery
+                    // rules (e.g. "Rs 60 anywhere"); the settings-only estimate would say "Free" for a charged order.
+                    const cost: number | null =
+                      deliveryMethod === method && hasQuote && !shippingBlock
+                        ? quote.shipping
+                        : methodResult.ok
+                          ? methodResult.amount
+                          : null;
                     const transitLabel =
                       method === 'express'
                         ? `${EXPRESS_TRANSIT_DAYS_MIN}-${EXPRESS_TRANSIT_DAYS_MAX} days after dispatch`

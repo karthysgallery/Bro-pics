@@ -75,6 +75,18 @@ export function TemplateProductLayout(props: TemplateProductLayoutProps) {
   const offer = comboFrame ? null : calendarForSize(props.product, props.selectedVariant.sizeLabel);
   const [calendarChosen, setCalendarChosen] = useState(false);
   const calendarOn = Boolean(offer && (offer.included || calendarChosen));
+  // Choosing (or removing) the calendar changes the frame preview, which on a phone is far above the choice: take the
+  // customer back up to it once the new preview is on the page (the calendar design may mount a new editing session).
+  const scrollAfterCalendar = useRef(false);
+  const chooseCalendar = (on: boolean) => {
+    if (on !== calendarChosen) scrollAfterCalendar.current = true;
+    setCalendarChosen(on);
+  };
+  useEffect(() => {
+    if (!scrollAfterCalendar.current) return;
+    scrollAfterCalendar.current = false;
+    scrollToProductPreview();
+  }, [calendarOn]);
   const calendarTemplateId = offer ? calendarTemplateIdFor(offer, props.selectedVariant.sizeLabel) : null;
   const calendarTemplate = calendarTemplateId ? props.calendarTemplates?.[calendarTemplateId] : undefined;
   const template = calendarOn && calendarTemplate ? calendarTemplate : props.template;
@@ -86,13 +98,32 @@ export function TemplateProductLayout(props: TemplateProductLayoutProps) {
       key={`${template.id}@${template.version}`}
       {...props}
       template={template}
-      calendar={offer ? { offer, on: calendarOn, onChange: setCalendarChosen } : null}
+      calendar={offer ? { offer, on: calendarOn, onChange: chooseCalendar } : null}
       initialState={initialState}
       onStateChange={(state) => {
         carried.current = state;
       }}
     />
   );
+}
+
+/**
+ * Smoothly brings the frame preview into view below the sticky header (a direct jump when the customer prefers reduced
+ * motion). Does nothing when the preview is already in view, as on a desktop where it sits beside the options.
+ */
+export function scrollToProductPreview() {
+  if (typeof window === 'undefined') return;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>('[data-product-preview]');
+      if (!el) return;
+      const bar = document.querySelector<HTMLElement>('[data-site-header]')?.getBoundingClientRect().bottom ?? 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.top >= bar - 1 && rect.bottom <= window.innerHeight + 1) return;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - bar - 8), behavior: reduce ? 'auto' : 'smooth' });
+    });
+  });
 }
 
 /** The calendar picture and its place on this frame size, when the customer has the calendar. */
@@ -472,7 +503,7 @@ function TemplateEditorSession({
         </div>
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
-        <div ref={previewRef} className="min-w-0 lg:self-stretch">
+        <div ref={previewRef} data-product-preview className="min-w-0 lg:self-stretch">
         <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} ribbon={<ProductRibbons badges={product.badges} price={selectedVariant.price} compareAtPrice={selectedVariant.compareAtPrice} />} />
         </div>
         <BuyBox
