@@ -131,7 +131,7 @@ async function main() {
     await templates.transitionStatus(db, draft.id, draft.version, 'review');
     await templates.transitionStatus(db, draft.id, draft.version, 'published', { validate: { assetExists: await buildAssetExists(db, draft) } });
     log('Vijay: calendar design published', draft.id);
-  } else log('Vijay: calendar design already there');
+  } else log(haveCalTemplate ? 'Vijay: calendar design already there' : 'Vijay: would publish the calendar design');
 
   const vijayAddon = { ...base, heading: 'Add a 2027 Daily Calendar to your frame', padImageUrl: pad.url, padCenterX: 0.465, padCenterY: 0.889, templateId: VIJAY_CALENDAR_TEMPLATE, sizes: VIJAY_CAL_SIZES };
   // The ticket is gone (owner's decision): the shop texts that offered it now offer the (free) calendar, and the
@@ -198,7 +198,7 @@ async function main() {
   for (const label of YOUR_PHOTO_CAL_SIZES) {
     const v = variants.find((x) => x.sizeLabel === label);
     if (!v) {
-      log('Your Photo Frame: no', label, 'size (skipped)');
+      log('Your Photo Frame: no', label, 'size', dryRun ? '(created by the real run, design made then)' : '(skipped)');
       continue;
     }
     const baseId = v.personalizationTemplateId ?? loaded.product.collageTemplateId;
