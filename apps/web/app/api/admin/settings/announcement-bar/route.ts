@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAdminApp } from '../../../../../lib/firebase-admin';
@@ -59,6 +60,12 @@ export async function PATCH(request: Request): Promise<NextResponse> {
 
   const db = getFirestore(getAdminApp());
   await db.collection('settings').doc('announcementBar').set(body);
+  // The bar is on every cached shop page: show the new one right away, not after the hour-long cache.
+  try {
+    revalidatePath('/', 'layout');
+  } catch {
+    // Outside a Next.js request (tests) there is nothing to revalidate.
+  }
 
   await writeAuditLog(db, {
     actorUid: permission.uid,
