@@ -85,10 +85,11 @@ describe('BuyBox sizes', () => {
       />
     );
     expect(screen.getByRole('radio', { name: /16 × 24/ })).toBeTruthy();
-    // The paper name sits beside the size, so a customer thinking "A3" finds it; A3 wears the badge.
+    // The paper name sits beside the size, so a customer thinking "A3" finds it; A2 wears the badge.
     expect(screen.getByRole('radio', { name: /12 × 18/ }).textContent).toContain('A3');
-    expect(screen.getByRole('radio', { name: /12 × 18/ }).textContent).toContain('Most loved size');
+    expect(screen.getByRole('radio', { name: /12 × 18/ }).textContent).not.toContain('Most loved size');
     expect(screen.getByRole('radio', { name: /16 × 24/ }).textContent).toContain('A2');
+    expect(screen.getByRole('radio', { name: /16 × 24/ }).textContent).toContain('Most loved size');
     expect(screen.getByRole('radio', { name: /8 × 12/ })).toHaveAttribute('aria-checked', 'true');
   });
 });

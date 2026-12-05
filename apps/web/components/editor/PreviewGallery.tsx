@@ -211,6 +211,8 @@ export interface PreviewGalleryProps {
   scenes?: PreviewScene[];
   /** False for a design with nothing to edit (a ready-made frame): the plain view shows the framed picture instead of the editor. */
   showEditor?: boolean;
+  /** Open on the live design (with its example photos) even before a photo is added, e.g. to show a chosen calendar. */
+  preferLiveEditor?: boolean;
   /** Product photos (sizes, frame close-up…), browsed in the same gallery after the views. */
   photos?: GalleryPhoto[];
   /** Which preview views to show (all four by default). */
@@ -306,6 +308,7 @@ export function PreviewGallery({
   stageOverlay,
   scenes = GALLERY_SCENES,
   showEditor = true,
+  preferLiveEditor = false,
   photos = [],
   views: shownViews,
   photosAfterFirst = [],
@@ -363,7 +366,7 @@ export function PreviewGallery({
   const step = (dir: -1 | 1) => setView(items[(index + dir + items.length) % items.length]!.id);
 
   // With no product picture to show yet, the editor's own frame is the plain view (never a blank).
-  const showLiveEditor = showEditor && active.id === 'plain' && (hasPersonalization || !defaultImageUrl);
+  const showLiveEditor = showEditor && active.id === 'plain' && (hasPersonalization || !defaultImageUrl || preferLiveEditor);
   // The main plain view is the live editor, so the zoom copy uses its latest picture.
   const zoomPictures: Pictures = hasPersonalization && personalizedImageUrl ? { ...pictures, plainUrl: personalizedImageUrl } : pictures;
   // Dragging a photo in the editor must not flip to the next picture.

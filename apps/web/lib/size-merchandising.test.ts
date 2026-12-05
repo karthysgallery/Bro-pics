@@ -6,8 +6,9 @@ const v = (id: string, w: number, h: number, extra: Partial<{ stockStatus: strin
   ({ id, widthIn: w, heightIn: h, stockStatus: 'in_stock', frameColour: 'Black', ...extra }) as never;
 
 describe('mostLovedSize', () => {
-  it('prefers A3 (12x18, either way round)', () => {
-    expect(mostLovedSize([s(8, 12), s(12, 18), s(16, 24)])).toBe('12x18 in');
+  it('prefers A2 (16x24), then A3 (12x18), either way round', () => {
+    expect(mostLovedSize([s(8, 12), s(12, 18), s(16, 24)])).toBe('16x24 in');
+    expect(mostLovedSize([s(12, 8), s(24, 16)])).toBe('24x16 in');
     expect(mostLovedSize([s(12, 8), s(18, 12)])).toBe('18x12 in');
   });
   it('falls back to the largest size when there is no A3', () => {

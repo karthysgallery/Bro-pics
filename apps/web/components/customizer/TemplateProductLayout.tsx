@@ -74,7 +74,8 @@ export function TemplateProductLayout(props: TemplateProductLayoutProps) {
   const comboFrame = useComboFrame();
   // Only on the frame sizes the product offers it for (e.g. not on a size too small for the calendar).
   const offer = comboFrame ? null : calendarForSize(props.product, props.selectedVariant.sizeLabel);
-  const [calendarChosen, setCalendarChosen] = useState(false);
+  // On by default (owner 2026-12-05): the customer lands with the calendar chosen and the preview shows it.
+  const [calendarChosen, setCalendarChosen] = useState(true);
   const calendarOn = Boolean(offer && (offer.included || calendarChosen));
   // Choosing (or removing) the calendar changes the frame preview, which on a phone is far above the choice: take the
   // customer back up to it once the new preview is on the page (the calendar design may mount a new editing session).
@@ -352,11 +353,14 @@ function TemplateEditorSession({
   useEffect(() => {
     if (editingLine?.finish === 'glitter') setChosenFinish('glitter');
   }, [editingLine?.finish]);
-  // Re-editing a line with a calendar starts with the calendar chosen.
+  // Re-editing a cart line keeps that line's own choice: with the calendar or without it.
+  const editingCalendar = editingLine ? (editingLine.calendar ? 'on' : 'off') : null;
   useEffect(() => {
-    if (editingLine?.calendar && calendar && !calendar.on) calendar.onChange(true);
+    if (!editingCalendar || !calendar || calendar.offer.included) return;
+    const want = editingCalendar === 'on';
+    if (calendar.on !== want) calendar.onChange(want);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingLine?.calendar]);
+  }, [editingCalendar]);
 
   // The latest customizer (its exportDesign sees images that finished loading after this render).
   const customizerRef = useRef(customizer);

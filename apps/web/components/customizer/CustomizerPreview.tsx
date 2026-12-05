@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { withPad } from './calendar-pad';
+import { coverPicture, withPad } from './calendar-pad';
 import { useEffect, useRef, useState } from 'react';
 import { canvasPrintWidthIn, MAX_SCALE, type Variant } from '@bro-pics/shared';
 import { PreviewGallery, type GalleryPhoto, type GalleryViewId } from '../editor/PreviewGallery';
@@ -94,15 +94,18 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
   const atLeast = template.minPhotos !== undefined && photoCount > 0;
   const shownSamples = addOn || atLeast ? [] : samples;
 
+  // A one-photo frame with the daily calendar, before the customer adds a photo: the example photo with the calendar,
+  // so the preview shows the calendar straight away (not the product photo without it).
+  const sampleWithCalendar = photoCount === 0 && !fixedDesign && !addOn && Boolean(calendarPad) && shownSamples.length > 0 && template.photoSlots.length === 1;
   // The rooms (and their thumbnails) show the finished design, framed, rebuilt as the design changes.
   useEffect(() => {
-    if (previewHidden || (photoCount === 0 && !fixedDesign && !addOn)) {
+    if (previewHidden || (photoCount === 0 && !fixedDesign && !addOn && !sampleWithCalendar)) {
       setRoomImage(null);
       return;
     }
     let alive = true;
     const timer = setTimeout(async () => {
-      const raw = customizer.exportDesign(1000, true, addOn);
+      const raw = sampleWithCalendar ? await coverPicture(shownSamples[0]!, template.canvas.width / template.canvas.height) : customizer.exportDesign(1000, true, addOn);
       if (!raw) return; // a photo is still loading; this runs again once it has
       // The daily calendar pad, where the workshop fixes it (shown only; never printed).
       const design = calendarPad ? await withPad(raw, calendarPad) : raw;
@@ -114,7 +117,7 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, customizer.render.version, printWidthIn, photoCount, fixedDesign, addOn, look.src, look.borderPx, look.mouldingWidthIn, glitter, calendarPad?.src, calendarPad?.box.x, calendarPad?.box.y, calendarPad?.box.w, calendarPad?.box.h]);
+  }, [state, customizer.render.version, printWidthIn, photoCount, fixedDesign, addOn, sampleWithCalendar, shownSamples[0], look.src, look.borderPx, look.mouldingWidthIn, glitter, calendarPad?.src, calendarPad?.box.x, calendarPad?.box.y, calendarPad?.box.w, calendarPad?.box.h]);
 
   const activeSlot = template.photoSlots.find((s) => s.id === activeSlotId) ?? null;
   const activePhoto = activeSlotId ? state.slots[activeSlotId] : undefined;
@@ -161,13 +164,14 @@ export function CustomizerPreview({ customizer, variant, onRequestPhoto, default
       <PreviewGallery
         defaultImageUrl={defaultImageUrl}
         personalizedImageUrl={roomImage}
-        hasPersonalization={photoCount > 0 || ((fixedDesign || addOn) && roomImage !== null)}
+        hasPersonalization={photoCount > 0 || ((fixedDesign || addOn || sampleWithCalendar) && roomImage !== null)}
         frameInches={frameInches}
         cutOut={false}
         alt={productTitle}
         view={view}
         onViewChange={setView}
         showEditor={!fixedDesign}
+        preferLiveEditor={Boolean(calendarPad) && photoCount === 0}
         photos={photos}
         views={views as never}
         photosAfterFirst={photosAfterFirst}

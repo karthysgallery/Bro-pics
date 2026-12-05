@@ -3,14 +3,15 @@ import { paperSizeName, type Variant } from '@bro-pics/shared';
 type SizeLike = Pick<Variant, 'sizeLabel' | 'widthIn' | 'heightIn'>;
 
 /**
- * Which size wears the "Most loved size" badge. A merchandising choice, not a sales statistic: A3 (12×18) when the
- * product sells it, otherwise the largest size. No badge when there is only one size or no size information.
+ * Which size wears the "Most loved size" badge. A merchandising choice, not a sales statistic: A2 (16×24) when the
+ * product sells it (owner 2026-12-05), else A3 (12×18), else the largest size. No badge when there is only one size
+ * or no size information. The page still opens on 12×18 (defaultVariant).
  */
 export function mostLovedSize(sizes: SizeLike[]): string | null {
   const unique = [...new Map(sizes.filter((s) => s.widthIn > 0 && s.heightIn > 0).map((s) => [s.sizeLabel, s])).values()];
   if (unique.length < 2) return null;
-  const a3 = unique.find((s) => paperSizeName(s) === 'A3');
-  if (a3) return a3.sizeLabel;
+  const pick = unique.find((s) => paperSizeName(s) === 'A2') ?? unique.find((s) => paperSizeName(s) === 'A3');
+  if (pick) return pick.sizeLabel;
   return unique.reduce((big, s) => (s.widthIn * s.heightIn > big.widthIn * big.heightIn ? s : big)).sizeLabel;
 }
 
