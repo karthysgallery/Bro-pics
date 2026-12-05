@@ -88,6 +88,8 @@ export const ProductSetupBodySchema = z
             auto: z.boolean().default(false),
             /** The shop card's picture, and the one shown when the card is hovered (the styled photos). */
             role: z.enum(['listing', 'listing-hover', 'gallery-table', 'gallery-hall', 'gallery-size', 'gallery-construction']).optional(),
+            /** An automatic photo made only for the portrait or only for the landscape sizes. */
+            orientation: z.enum(['portrait', 'landscape']).optional(),
           })
           .strict()
       )
@@ -308,6 +310,7 @@ export async function saveProductSetup(db: Firestore, store: ArtworkStore, produ
       id: `g_${g.mediaId}`, productId: id, variantId: null, type: 'image', url: mediaImageUrl(g.mediaId), alt: g.alt || body.seo.imageAlt || body.title, sortOrder: i,
       auto: 'auto' in g ? Boolean(g.auto) : false,
       ...('role' in g && g.role ? { role: g.role } : {}),
+      ...('orientation' in g && g.orientation ? { orientation: g.orientation } : {}),
     });
   });
   // The shop card shows the styled photos when there are any; otherwise the main photo (and the second one on hover).
@@ -442,6 +445,7 @@ export async function loadProductSetup(db: Firestore, productId: string) {
         alt: String(d.get('alt') ?? ''),
         auto: d.get('auto') === true,
         ...(typeof role === 'string' && (['listing', 'listing-hover', ...GALLERY_ROLES] as string[]).includes(role) ? { role: role as ProductMediaRole } : {}),
+        ...(d.get('orientation') === 'portrait' || d.get('orientation') === 'landscape' ? { orientation: d.get('orientation') as 'portrait' | 'landscape' } : {}),
       };
     });
   return {

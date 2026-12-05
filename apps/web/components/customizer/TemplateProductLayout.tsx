@@ -37,6 +37,7 @@ import { useToast } from '../ui/Toast';
 import { carryOverState } from './state-carry';
 import { withPad } from './calendar-pad';
 import { useTemplateCustomizer } from './use-template-customizer';
+import { mediaForShape } from '../../lib/gallery-media';
 
 export interface TemplateProductLayoutProps {
   product: Product;
@@ -152,7 +153,7 @@ function TemplateEditorSession({
   onSelectOrientation,
   editPersonalizationId,
   frameModels = [],
-  media = [],
+  media: allMedia = [],
   calendar,
   initialState,
   onStateChange,
@@ -172,6 +173,17 @@ function TemplateEditorSession({
   // The standard gallery, the same for every frame: 1 the frame, 2 on a table, 3 on the wall above a sofa, 4 the size
   // guide, 5 how it is made — then the product's video. Pictures 2–5 are made automatically from this product; the
   // owner can replace any of them with their own photo (Admin → product → photo "Use as").
+  // A product with both portrait and landscape sizes has a photo set for each: show the set for the chosen size.
+  const chosenShape = selectedVariant.widthIn > selectedVariant.heightIn ? 'landscape' : 'portrait';
+  const media = useMemo(() => mediaForShape(allMedia, chosenShape), [allMedia, chosenShape]);
+  // The first picture: the chosen shape's own framed photo when the sets are tagged, else the product's main photo.
+  const shapedMain = useMemo(
+    () =>
+      [...media]
+        .filter((m) => m.type === 'image' && m.variantId === null && m.orientation)
+        .sort((a, b) => a.sortOrder - b.sortOrder)[0]?.url ?? null,
+    [media]
+  );
   const owned = useMemo(() => {
     type Shown = { role?: string };
     const byRole = (role: string) => media.find((m) => m.type === 'image' && (m as Shown).role === role) ?? null;
@@ -504,7 +516,7 @@ function TemplateEditorSession({
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
         <div ref={previewRef} data-product-preview className="min-w-0 lg:self-stretch">
-        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} ribbon={<ProductRibbons badges={product.badges} price={selectedVariant.price} compareAtPrice={selectedVariant.compareAtPrice} />} />
+        <CustomizerPreview customizer={customizer} previewHidden={previewHidden} variant={selectedVariant} onRequestPhoto={requestPhoto} defaultImageUrl={shapedMain || product.primaryImageUrl || null} productTitle={product.title} frameLook={frameLook} photos={galleryPhotos} views={galleryViews} glitter={finish === 'glitter'} samples={product.samplePhotos} calendarPad={padFor(calendar, selectedVariant)} ribbon={<ProductRibbons badges={product.badges} price={selectedVariant.price} compareAtPrice={selectedVariant.compareAtPrice} />} />
         </div>
         <BuyBox
           product={product}

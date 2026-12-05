@@ -11,6 +11,11 @@ export const ProductMediaSchema = z.object({
   /** One of the shop photos made automatically. */
   auto: z.boolean().optional(),
   /**
+   * Set on the automatic photos of a frame sold in both portrait and landscape sizes: the product page shows the
+   * set that matches the chosen size (portrait photos for a portrait size, landscape for landscape). Unset = all sizes.
+   */
+  orientation: z.enum(['portrait', 'landscape']).optional(),
+  /**
    * The shop card's picture (`listing`) or its hover picture (`listing-hover`): the styled photos. Or one of the
    * owner's own photos standing in for a standard gallery picture: `gallery-table` (picture 2), `gallery-hall`
    * (picture 3), `gallery-size` (picture 4, size guide), `gallery-construction` (picture 5, how it is made).

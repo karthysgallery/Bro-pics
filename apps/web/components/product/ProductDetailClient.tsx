@@ -187,7 +187,7 @@ export function ProductDetailClient({
   };
 
   const galleryMedia = useMemo(
-    () => selectGalleryMedia(media, selectedVariant?.id ?? null),
+    () => selectGalleryMedia(media, selectedVariant?.id ?? null, selectedVariant ? orientationOf(selectedVariant) : null),
     [media, selectedVariant]
   );
 

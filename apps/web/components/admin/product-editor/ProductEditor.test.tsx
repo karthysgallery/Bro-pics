@@ -14,7 +14,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }
 vi.mock('./FramedPreview', () => ({ FramedPreview: ({ label }: { label?: string }) => <div data-testid="framed-preview">{label}</div>, lookOf: () => null, SAMPLE_PHOTO: '/sample.jpg' }));
 vi.mock('../../../lib/auth-context', () => ({ useAuth: () => ({ user: { getIdToken: async () => 'tok' } }) }));
 const makeProductPhotos = vi.hoisted(() => vi.fn());
-vi.mock('./product-photos', () => ({ makeProductPhotos }));
+vi.mock('./product-photos', async (orig) => {
+  const real = await orig<typeof import('./product-photos')>();
+  return { ...real, makeProductPhotos, makeOrientedProductPhotos: (input: Parameters<typeof real.makeProductPhotos>[0]) => real.makeOrientedProductPhotos(input, makeProductPhotos) };
+});
 
 import { ProductEditor } from './ProductEditor';
 

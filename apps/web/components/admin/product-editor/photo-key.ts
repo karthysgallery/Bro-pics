@@ -29,6 +29,8 @@ export function photoKeyOf(input: {
     p: input.pictureSource,
     f: input.models.map((m) => [m.id, m.name, m.material, m.colour, m.colourHex, m.mouldingWidthIn, m.image?.url ?? '', m.image?.borderPx ?? 0]),
     s: input.sizes.map((z) => `${z.widthIn}x${z.heightIn}`),
+    // Portrait and landscape sizes: a photo set for each shape (added 2026-12-05; only these products change key).
+    ...(input.sizes.some((z) => z.widthIn > z.heightIn) && input.sizes.some((z) => z.widthIn <= z.heightIn) ? { o: 2 } : {}),
     // Switching glitter on or off (or changing its price, which the 6th photo shows) remakes the photos.
     g: input.glitterExtra,
   });

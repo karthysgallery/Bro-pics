@@ -6,7 +6,7 @@ import { DEFAULT_FRAMING_COST_RATES, DEFAULT_GLITTER_EXTRA, MAX_GLITTER_EXTRA, r
 import { useAdminApi, AdminApiError } from '../../template-builder/use-admin-api';
 import { useToast } from '../../../ui/Toast';
 import { useCatalogueUpload } from '../use-catalogue-upload';
-import { makeProductPhotos } from '../product-photos';
+import { makeOrientedProductPhotos } from '../product-photos';
 import { lookOf } from '../FramedPreview';
 import { PriceListEditor } from './PriceListEditor';
 import { readPicture } from './bulk-picture';
@@ -194,7 +194,7 @@ export function BulkAdd() {
       dispatchDaysMin: 2,
       dispatchDaysMax: 4,
     };
-    const deps: BulkDeps = { api, upload, makePhotos: makeProductPhotos, lookOf, sleep };
+    const deps: BulkDeps = { api, upload, makePhotos: (input) => makeOrientedProductPhotos(input), lookOf, sleep };
 
     for (const planned of todo) {
       if (stopRef.current) break;

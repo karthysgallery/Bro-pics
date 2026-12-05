@@ -56,6 +56,43 @@ export interface ProductPhoto {
   dataUrl: string;
   /** The shop card's picture (`listing`) and the one shown when the card is hovered (`listing-hover`). */
   role?: 'listing' | 'listing-hover';
+  /** Which sizes this photo is for, when the frame is sold in both portrait and landscape sizes. */
+  orientation?: 'portrait' | 'landscape';
+}
+
+/**
+ * The sizes split by shape: one group for a frame sold in one shape (square counts as portrait), or a portrait group
+ * then a landscape group when it is sold in both. Each group keeps the given order.
+ */
+export function photoSizeGroups<T extends { widthIn: number; heightIn: number }>(sizes: T[]): Array<{ orientation: 'portrait' | 'landscape' | null; sizes: T[] }> {
+  const portrait = sizes.filter((z) => z.widthIn <= z.heightIn);
+  const landscape = sizes.filter((z) => z.widthIn > z.heightIn);
+  if (portrait.length === 0 || landscape.length === 0) return [{ orientation: null, sizes }];
+  return [
+    { orientation: 'portrait', sizes: portrait },
+    { orientation: 'landscape', sizes: landscape },
+  ];
+}
+
+/**
+ * The shop photos for every shape the frame is sold in: a frame sold in portrait and landscape sizes gets a portrait
+ * set and a landscape set (each photo marked), so a portrait size never shows a landscape frame. The shop card keeps
+ * the first (portrait) set's styled photos.
+ */
+export async function makeOrientedProductPhotos(
+  input: ProductPhotoInput,
+  make: (input: ProductPhotoInput) => Promise<ProductPhoto[]> = makeProductPhotos
+): Promise<ProductPhoto[]> {
+  const groups = photoSizeGroups(input.sizes);
+  if (groups.length === 1) return make(input);
+  const out: ProductPhoto[] = [];
+  // Each set keeps its listing roles, so the product page can label either set by position; the shop's listing
+  // card takes the first one (the portrait set).
+  for (const g of groups) {
+    const photos = await make({ ...input, sizes: g.sizes });
+    for (const ph of photos) out.push({ ...ph, orientation: g.orientation! });
+  }
+  return out;
 }
 
 const C = {

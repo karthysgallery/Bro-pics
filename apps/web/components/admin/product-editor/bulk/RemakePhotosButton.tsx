@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { FrameModel } from '@bro-pics/shared';
 import { useAdminApi } from '../../template-builder/use-admin-api';
 import { useCatalogueUpload } from '../use-catalogue-upload';
-import { makeProductPhotos } from '../product-photos';
+import { makeOrientedProductPhotos } from '../product-photos';
 import { SAMPLE_PHOTO, lookOf } from '../FramedPreview';
 import { latestDesign, renderCollagePicture } from '../collage-picture';
 import { remakeShopPhotos, type RemakeDeps } from './remake-photos';
@@ -39,7 +39,7 @@ export function RemakePhotosButton({ products, onDone }: Props) {
     try {
       const options = await api<{ frameModels: FrameModel[] }>('/api/admin/products/setup/options');
       const models = new Map(options.frameModels.map((m) => [m.id, m]));
-      const deps: RemakeDeps = { api, upload, makePhotos: makeProductPhotos, lookOf, renderCollage: (d, s) => renderCollagePicture(d, s), latestDesign, samplePhoto: SAMPLE_PHOTO, sleep };
+      const deps: RemakeDeps = { api, upload, makePhotos: (input) => makeOrientedProductPhotos(input), lookOf, renderCollage: (d, s) => renderCollagePicture(d, s), latestDesign, samplePhoto: SAMPLE_PHOTO, sleep };
       for (const p of products) {
         setCurrent(p.title);
         setLine({ id: p.id, title: p.title, text: 'Checking…', tone: 'muted' });

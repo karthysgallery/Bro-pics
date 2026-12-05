@@ -25,7 +25,7 @@ import { useToast } from '../../ui/Toast';
 import { ProductSeoPanel, type ProductSeoValue } from '../ProductSeoPanel';
 import { PricingGrid, newRowKey, syncRowsWithModels, type EditorRow } from './PricingGrid';
 import { FramedPreview, SAMPLE_PHOTO, lookOf } from './FramedPreview';
-import { makeProductPhotos } from './product-photos';
+import { makeOrientedProductPhotos } from './product-photos';
 import { photoKeyOf } from './photo-key';
 import { SamplePhotosPanel } from './SamplePhotosPanel';
 import { latestDesign, renderCollagePicture } from './collage-picture';
@@ -50,6 +50,8 @@ interface GalleryItem {
   label?: string;
   /** The shop card's picture, or the one shown when the card is hovered. */
   role?: ProductMediaRole;
+  /** An automatic photo made for the portrait or the landscape sizes only (frames sold in both shapes). */
+  orientation?: 'portrait' | 'landscape';
 }
 
 interface State {
@@ -519,13 +521,13 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         .map((id) => byId.get(id))
         .filter((m): m is FrameModel => Boolean(m))
         .map((m) => ({ name: m.name, material: m.material, colour: m.colour, colourHex: m.colourHex, mouldingWidthIn: m.mouldingWidthIn, look: lookOf(m) }));
-      const photos = await makeProductPhotos({ title: s.title, pictureUrl, isSample: s.productType !== 'ready_made', frames, sizes: orderedSizes, glitter: s.glitter.enabled ? { extraPrice: s.glitter.extraPrice } : null });
+      const photos = await makeOrientedProductPhotos({ title: s.title, pictureUrl, isSample: s.productType !== 'ready_made', frames, sizes: orderedSizes, glitter: s.glitter.enabled ? { extraPrice: s.glitter.extraPrice } : null });
       setPhotoStatus('Uploading the shop photos…');
       const uploaded: GalleryItem[] = [];
       for (const ph of photos) {
         const blob = await (await fetch(ph.dataUrl)).blob();
         const img = await upload(new File([blob], `${slugify(s.title) || 'frame'}-${ph.key}.jpg`, { type: 'image/jpeg' }), { alt: ph.alt, tag: 'auto-product-photo' });
-        uploaded.push({ mediaId: img.id, url: img.url, alt: ph.alt, auto: true, label: ph.label, ...(ph.role && { role: ph.role }) });
+        uploaded.push({ mediaId: img.id, url: img.url, alt: ph.alt, auto: true, label: ph.orientation ? `${ph.label} (${ph.orientation})` : ph.label, ...(ph.role && { role: ph.role }), ...(ph.orientation && { orientation: ph.orientation }) });
       }
       const gallery = [...uploaded, ...s.gallery.filter((g) => !g.auto)];
       set({ gallery, autoPhotoKey: photoKey });
@@ -614,7 +616,7 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         seo: { title: s.seo.seoTitle, description: s.seo.seoDesc, focusKeyword: s.seo.focusKeyword, keywords: s.seo.keywords, imageAlt: s.seo.imageAlt, noindex: s.seo.noindex },
         frameModelIds: s.frameModelIds,
         rows: s.rows.map(({ key: _k, legacyFinish: _l, ...r }) => ({ ...r, frameModelId: r.frameModelId! })),
-        gallery: gallery.filter((g) => g.mediaId).map((g) => ({ mediaId: g.mediaId!, alt: g.alt, auto: Boolean(g.auto), ...(g.role && { role: g.role }) })),
+        gallery: gallery.filter((g) => g.mediaId).map((g) => ({ mediaId: g.mediaId!, alt: g.alt, auto: Boolean(g.auto), ...(g.role && { role: g.role }), ...(g.auto && g.orientation && { orientation: g.orientation }) })),
         autoPhotoKey,
         glitter: s.glitter,
         freeShipping: s.freeShipping,
