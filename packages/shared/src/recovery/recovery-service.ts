@@ -100,7 +100,9 @@ function withCarriedSteps(record: CartRecovery, used: number, settings: Recovery
 async function customerProfile(db: Firestore, userId: string): Promise<{ name: string | null; phone: string | null }> {
   const snap = await db.collection('users').doc(userId).get();
   const u = (snap.data() ?? {}) as { phone?: string; displayName?: string | null; firstName?: string; lastName?: string };
-  const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || (u.displayName ?? '').trim() || null;
+  let name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || (u.displayName ?? '').trim() || null;
+  // Most shoppers sign in with only their WhatsApp number: use the name they typed on an earlier order, if any.
+  if (!name) name = await nameFromOrders(db, userId);
   let phone: string | null = null;
   try {
     phone = typeof u.phone === 'string' ? normalizeIndianMobile(u.phone) : null; // same +91XXXXXXXXXX as the opt-in uses
@@ -108,6 +110,27 @@ async function customerProfile(db: Firestore, userId: string): Promise<{ name: s
     phone = null;
   }
   return { name, phone };
+}
+
+/** The customer name typed on one of this account's orders (newest first), or null. */
+async function nameFromOrders(db: Firestore, userId: string): Promise<string | null> {
+  try {
+    const snap = await db.collection('orders').where('userId', '==', userId).limit(10).get();
+    const named = snap.docs
+      .map((d) => d.data() as { customerName?: unknown; addressJson?: { recipientName?: unknown }; createdAt?: { toMillis?: () => number } | string })
+      .map((o) => ({ name: [o.customerName, o.addressJson?.recipientName].find((n): n is string => typeof n === 'string' && n.trim() !== ''), at: millis(o.createdAt) }))
+      .filter((o) => o.name)
+      .sort((a, b) => b.at - a.at);
+    return named.length ? named[0]!.name!.trim().slice(0, 80) : null;
+  } catch {
+    return null;
+  }
+}
+
+function millis(v: { toMillis?: () => number } | string | undefined): number {
+  if (!v) return 0;
+  if (typeof v === 'string') return Date.parse(v) || 0;
+  return typeof v.toMillis === 'function' ? v.toMillis() : 0;
 }
 
 function newRecord(id: string, userId: string, profile: { name: string | null; phone: string | null }, nowIso: string, settings: RecoverySettings): CartRecovery {

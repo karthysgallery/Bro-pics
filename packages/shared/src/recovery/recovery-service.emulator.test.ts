@@ -56,6 +56,15 @@ describe.skipIf(!enabled)('cart recovery (Firestore emulator, synthetic customer
     return syncFromCart(db, uid, items, { now: at(minutes) });
   }
 
+  it('a shopper with no profile name is greeted by the name on their earlier order', async () => {
+    const { uid } = await customer();
+    await db.collection('users').doc(uid).set({ displayName: null }, { merge: true });
+    await db.collection('orders').doc(`qa_ord_${run}_${++n}`).set({ userId: uid, status: 'delivered', paymentStatus: 'paid', addressJson: { recipientName: 'Priya Raman' }, createdAt: '2026-11-20T10:00:00.000Z' });
+    await cartAt(uid, [line()], 0);
+    const [rec] = await active(uid);
+    expect(rec?.customerName).toBe('Priya Raman');
+  });
+
   it('a cart creates ONE active record; edits refresh it; emptying closes it', async () => {
     const { uid } = await customer();
     expect(await cartAt(uid, [line()], 0)).toBe('created');
