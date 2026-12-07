@@ -10,7 +10,6 @@ import { addToWishlist } from '../../lib/wishlist';
 import { useToast } from '../ui/Toast';
 import { resolveMediaUrl, getIdTokenSafe } from '../../lib/resolve-media-url';
 import { AuthContext } from '../../lib/auth-context';
-import { useShippingSettings } from '../../lib/use-shipping-settings';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -36,7 +35,6 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const [movingKey, setMovingKey] = useState<string | null>(null);
   const [stockByVariant, setStockByVariant] = useState<Map<string, VariantStock>>(new Map());
   const [previewUrls, setPreviewUrls] = useState<Map<string, string>>(new Map());
-  const shippingSettings = useShippingSettings();
 
   // Cart items only ever carry a Storage path (previewPath), never a URL —
   // a signed URL persisted at add-to-cart time would be expired for any
@@ -220,9 +218,6 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         </div>
 
         <div className="border-t border-line p-4 shrink-0">
-          {items.length > 0 && (
-            <p className="mb-3 text-2xs font-medium text-accent">Free shipping across {shippingSettings.homeState}</p>
-          )}
           <div className="flex items-center justify-between text-sm">
             <span className="text-ink/70">Subtotal</span>
             <span data-testid="cart-subtotal" className="text-base font-semibold text-ink">

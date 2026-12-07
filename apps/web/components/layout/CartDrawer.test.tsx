@@ -202,15 +202,15 @@ describe('CartDrawer', () => {
 });
 
 describe('shipping note', () => {
-  it('says shipping is free across the home state and that the charge is worked out at checkout', async () => {
+  it('names no delivery amount or free-shipping claim: delivery is worked out at checkout', async () => {
     render(
       <Providers>
         <SeedCart />
         <CartDrawer isOpen={true} onClose={() => {}} />
       </Providers>
     );
-    expect(await screen.findByText('Free shipping across Tamil Nadu')).toBeInTheDocument();
-    expect(screen.getByText(/Shipping and taxes calculated at checkout/)).toBeInTheDocument();
+    expect(await screen.findByText(/Shipping and taxes calculated at checkout/)).toBeInTheDocument();
+    expect(screen.queryByText(/Free shipping across/)).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });

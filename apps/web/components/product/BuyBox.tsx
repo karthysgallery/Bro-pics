@@ -149,13 +149,14 @@ export function BuyBox({
   const facts = useProductPageFacts();
   const pillBadge = titleBadge(product.badges);
   const shippingPromise = product.freeShipping ? 'Free shipping across India' : freeShippingPromise(shippingSettingsForPromise);
-  // A delivery rule made for this product alone (say ₹60 anywhere) replaces the shop-wide promise, which would be wrong here.
+  // A delivery rule made for this product alone (say ₹60 anywhere) replaces the shop-wide promise, which would be wrong
+  // here. The amount itself is shown only at checkout (owner 2026-12-08); a genuinely free delivery is still said.
   const deliveryPromise =
     facts.deliveryCharge === null
       ? shippingPromise
       : facts.deliveryCharge === 0
         ? 'Free delivery across India'
-        : `Delivery ${formatPaise(facts.deliveryCharge)} anywhere in India`;
+        : 'Delivery across India · charges shown at checkout';
 
   // Options are scoped to the current orientation + the other dimension's
   // current selection, so the user can never click into a combination that
@@ -364,11 +365,6 @@ export function BuyBox({
               )}
             </div>
             <p className="text-xs text-ink/50 mt-0.5">{text.priceNote}</p>
-            {facts.ordersLast24h > 0 && (
-              <p className="mt-1.5 text-xs text-ink/70" data-testid="recent-orders">
-                <span className="font-semibold text-burgundy">{facts.ordersLast24h} {facts.ordersLast24h === 1 ? 'order' : 'orders'}</span> in the last 24 hours
-              </p>
-            )}
             {offer && (
               <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent/[0.07] px-3 py-1.5 text-xs text-accent" data-testid="festive-offer-price">
                 <svg viewBox="0 0 24 20" className="h-4 w-4 shrink-0" aria-hidden="true">

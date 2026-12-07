@@ -9,14 +9,12 @@ import { QuantityStepper } from '../../../components/ui/QuantityStepper';
 import { formatPaise } from '../../../lib/format-price';
 import { resolveMediaUrl, getIdTokenSafe } from '../../../lib/resolve-media-url';
 import { AuthContext } from '../../../lib/auth-context';
-import { useShippingSettings } from '../../../lib/use-shipping-settings';
 
 export default function CartPage() {
   const siteText = useSiteText();
   const { items, updateQuantity, removeItem, totalPaise } = useCart();
   const auth = useContext(AuthContext);
   const [previewUrls, setPreviewUrls] = useState<Map<string, string>>(new Map());
-  const shippingSettings = useShippingSettings();
   const [promoCode, setPromoCode] = useState('');
 
   // A product that hides the finished design from the customer never shows it here either.
@@ -155,7 +153,7 @@ export default function CartPage() {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12" />
               </svg>
-              <span>Free shipping across {shippingSettings.homeState}. Delivery to other states is priced at checkout.</span>
+              <span>Delivery charges, if any, are added at checkout for your address.</span>
             </div>
 
             <div className="pt-2">

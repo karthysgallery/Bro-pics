@@ -660,6 +660,7 @@ details > summary::-webkit-details-marker {
    button above it so the two never overlap. */
 @media (max-width: 767px) {
   body:has([data-mobile-cta]) .wa-fab { bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+  body:has([data-mobile-cta]) .recent-order { bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
   /* Room under the last section so the sticky bar never covers it. */
   body:has([data-mobile-cta]) { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
 }
@@ -673,3 +674,7 @@ details > summary::-webkit-details-marker {
 @media (prefers-reduced-motion: reduce) {
   .wa-ring { animation: none; }
 }
+
+/* Recent order notice: slides up once; no motion for people who asked for less. */
+@keyframes recent-order-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .recent-order { animation: none !important; } }

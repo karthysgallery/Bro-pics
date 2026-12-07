@@ -91,8 +91,8 @@ export function PincodeChecker({ initialPincode = '', autoCheck = false, classNa
         <p className="mt-2 text-sm" role="status">
           {result.serviceable ? (
             <span className="text-accent">
-              {typeof result.charge === 'number' && (result.charge === 0 ? 'Free delivery. ' : `Delivery ₹${(result.charge / 100).toLocaleString('en-IN')}. `)}
-              {result.chargeVaries && 'Delivery charge is shown at checkout for your address. '}
+              {/* The delivery amount is shown only at checkout; here only that we deliver, and when. */}
+              {productId && (result.charge === 0 && !result.chargeVaries ? 'Free delivery to your pincode. ' : 'Delivery available to your pincode. ')}
               {result.estimatedDaysMin !== undefined && <>Delivers in {result.estimatedDaysMin}-{result.estimatedDaysMax} days</>}
               {result.zone && result.zone !== 'metro' ? ` (${zoneLabel[result.zone]} pincode)` : ''}
             </span>
