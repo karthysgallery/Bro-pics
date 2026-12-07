@@ -15,6 +15,10 @@ describe('recent orders (real orders only, privacy-safe)', () => {
   it('shows only the first name and city, with the real time', () => {
     expect(toRecentOrder(paid(), now)).toEqual({ name: 'Mani', city: 'Chennai', placedAt: '2026-12-08T09:59:30.000Z' });
   });
+  it('reads a Firestore Timestamp placedAt (how live orders store it)', () => {
+    const ts = { toMillis: () => Date.parse('2026-12-08T09:59:30.000Z') };
+    expect(toRecentOrder(paid({ placedAt: ts }), now)?.placedAt).toBe('2026-12-08T09:59:30.000Z');
+  });
   it('never shows unpaid, cancelled or refunded orders', () => {
     expect(toRecentOrder(paid({ paymentStatus: 'pending' }), now)).toBeNull();
     expect(toRecentOrder(paid({ status: 'cancelled' }), now)).toBeNull();

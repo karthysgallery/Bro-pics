@@ -50,7 +50,7 @@ export function toRecentOrder(o: OrderDoc, now: Date): RecentOrder | null {
   if (typeof o.status === 'string' && DONE.has(o.status)) return null;
   if (typeof o.couponId === 'string' && /^ALLWIN/i.test(o.couponId)) return null;
   if (typeof o.total !== 'number' || o.total < 10_000) return null;
-  const at = typeof o.placedAt === 'string' ? Date.parse(o.placedAt) : NaN;
+  const at = placedAtMs(o.placedAt);
   if (!Number.isFinite(at) || at > now.getTime() + 60_000 || now.getTime() - at > RECENT_ORDER_WINDOW_DAYS * 86_400_000) return null;
   const name = displayFirstName(o.addressJson?.recipientName) ?? displayFirstName(o.customerName);
   const city = displayCity(o.addressJson?.city);
@@ -71,6 +71,14 @@ export async function getRecentOrders(db: Firestore, now: Date = new Date()): Pr
 }
 
 /** "Just now", "5 minutes ago", "3 hours ago", "Yesterday", "4 days ago": always from the real order time. */
+/** Orders store placedAt as a Firestore Timestamp (live) or an ISO string (older/seeded data). */
+function placedAtMs(v: unknown): number {
+  if (typeof v === 'string') return Date.parse(v);
+  if (v instanceof Date) return v.getTime();
+  if (v && typeof (v as { toMillis?: unknown }).toMillis === 'function') return (v as { toMillis: () => number }).toMillis();
+  return NaN;
+}
+
 export function timeAgo(placedAt: string, now: Date): string {
   const mins = Math.max(0, Math.floor((now.getTime() - Date.parse(placedAt)) / 60_000));
   if (mins < 2) return 'Just now';
