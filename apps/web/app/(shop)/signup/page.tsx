@@ -3,6 +3,7 @@
 import { safeRedirectTarget } from '../../../lib/safe-redirect';
 import { useState, useMemo, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { SIGN_IN_WHATSAPP_NOTICE } from '@bro-pics/shared';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { OtpInput } from '../../../components/auth/OtpInput';
@@ -246,6 +247,7 @@ function SignUpContent() {
       phone: mobile.replace(/\D/g, ''),
       otp: code,
       purpose: 'register',
+      waNotice: true,
       fullName: fullName.trim(),
       email: email.trim() || undefined,
       password,
@@ -601,6 +603,8 @@ function SignUpContent() {
                     </Link>
                   </span>
                 </label>
+
+                <p className="text-[11px] leading-relaxed text-black/55" data-testid="whatsapp-notice">{SIGN_IN_WHATSAPP_NOTICE}</p>
 
                 {/* Primary CTA */}
                 <button

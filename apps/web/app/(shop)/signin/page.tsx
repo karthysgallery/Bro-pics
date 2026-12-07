@@ -3,6 +3,7 @@
 import { safeRedirectTarget } from '../../../lib/safe-redirect';
 import { useState, useEffect, useRef, useContext, Suspense } from 'react';
 import Link from 'next/link';
+import { SIGN_IN_WHATSAPP_NOTICE } from '@bro-pics/shared';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { OtpInput } from '../../../components/auth/OtpInput';
@@ -163,6 +164,7 @@ function SignInContent() {
       phone: phone.replace(/\D/g, ''),
       otp: code,
       purpose: 'quick',
+      waNotice: true,
     });
     setIsLoading(false);
 
@@ -389,6 +391,8 @@ function SignInContent() {
                     We will send a 6-digit verification code to your WhatsApp.
                   </p>
                 </div>
+
+                <p className="text-[11px] leading-relaxed text-black/55" data-testid="whatsapp-notice">{SIGN_IN_WHATSAPP_NOTICE}</p>
 
                 <button
                   type="submit"

@@ -95,6 +95,8 @@ export async function verifyWhatsAppOtp(params: {
   fullName?: string;
   email?: string;
   password?: string;
+  /** The page showed SIGN_IN_WHATSAPP_NOTICE beside the button. */
+  waNotice?: boolean;
 }): Promise<AuthApiResponse> {
   try {
     const res = await fetch('/api/auth/verify-whatsapp-otp', {

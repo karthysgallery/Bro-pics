@@ -3,7 +3,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { customerIdForPhone } from '../billing/invoice-engine';
 import type { Customer } from '../schemas/billing';
-import { SUPPRESSIONS, recordCustomerOptIn, recordMarketingOptOut, recordTopicChoice, topicEligibility } from './consent';
+import { SUPPRESSIONS, recordCustomerOptIn, recordMarketingOptOut, recordSignInNotice, recordTopicChoice, topicEligibility } from './consent';
 
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const run = Date.now().toString().slice(-6);
@@ -16,6 +16,41 @@ describe.skipIf(!enabled)('WhatsApp consent topics (Firestore emulator, syntheti
   const suppressed = async (p: string) => (await db.collection(SUPPRESSIONS).doc(customerIdForPhone(p)).get()).exists;
   beforeAll(() => {
     db = getFirestore(getApps()[0] ?? initializeApp({ projectId: 'demo-bropics' }));
+  });
+
+  it('sign-in notice: cart reminders on, offers and suggestions stay off, with the notice kept as evidence', async () => {
+    const p = phone(41);
+    expect(await recordSignInNotice(db, { phone: p, nowIso: now })).toBe(true);
+    const c = await customer(p);
+    expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(true);
+    expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(false);
+    expect(topicEligibility(c, 'recommendations', { suppressed: false }).eligible).toBe(false);
+    expect(c.consent.topics?.cart_recovery).toMatchObject({ status: 'opted_in', source: 'whatsapp_signin' });
+    expect(String(c.consent.topics?.cart_recovery?.evidence)).toContain('Reply STOP anytime');
+    // Signing in again changes nothing.
+    expect(await recordSignInNotice(db, { phone: p, nowIso: '2026-12-03T06:00:00.000Z' })).toBe(false);
+  });
+
+  it('sign-in notice never undoes a STOP or an account switch-off', async () => {
+    const stopped = phone(42);
+    await recordMarketingOptOut(db, { phone: stopped, source: 'whatsapp_reply', nowIso: now });
+    expect(await recordSignInNotice(db, { phone: stopped, nowIso: now })).toBe(false);
+    expect((await customer(stopped)).consent.marketing.status).toBe('opted_out');
+    expect(await suppressed(stopped)).toBe(true);
+
+    const switchedOff = phone(43);
+    await recordTopicChoice(db, { phone: switchedOff, topic: 'cart_recovery', optIn: false, source: 'account', evidence: 'test', nowIso: now });
+    expect(await recordSignInNotice(db, { phone: switchedOff, nowIso: now })).toBe(false);
+    expect((await customer(switchedOff)).consent.topics?.cart_recovery?.status).toBe('opted_out');
+  });
+
+  it('sign-in notice keeps an earlier full yes (offers stay on)', async () => {
+    const p = phone(44);
+    await recordCustomerOptIn(db, { phone: p, source: 'pos', evidence: 'counter', nowIso: now, topics: ['offers'] });
+    expect(await recordSignInNotice(db, { phone: p, nowIso: now })).toBe(true);
+    const c = await customer(p);
+    expect(topicEligibility(c, 'offers', { suppressed: false }).eligible).toBe(true);
+    expect(topicEligibility(c, 'cart_recovery', { suppressed: false }).eligible).toBe(true);
   });
 
   it('saying yes to one topic does not switch on the others', async () => {

@@ -2,6 +2,7 @@ import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { customerIdForPhone } from '../billing/invoice-engine';
 import type { Customer } from '../schemas/billing';
+import { SIGN_IN_WHATSAPP_NOTICE } from './sign-in-notice';
 
 /**
  * The ONE place that decides who may be sent what.
@@ -183,4 +184,29 @@ export async function recordTopicChoice(
     });
   });
   return { ok: true };
+}
+
+/**
+ * The customer verified their WhatsApp number on a page showing SIGN_IN_WHATSAPP_NOTICE: cart reminders ONLY (the
+ * notice names nothing else). Offers and suggestions stay off unless the customer already allowed them. Never undoes
+ * a STOP, an account switch-off or the do-not-message list, and never repeats an earlier choice for cart reminders.
+ * Returns whether anything changed.
+ */
+export async function recordSignInNotice(db: Firestore, input: { phone: string; nowIso: string }): Promise<boolean> {
+  const id = customerIdForPhone(input.phone);
+  const ref = db.collection('customers').doc(id);
+  return db.runTransaction(async (tx) => {
+    const [snap, sup] = await Promise.all([tx.get(ref), tx.get(db.collection(SUPPRESSIONS).doc(id))]);
+    const before = snap.data() as Pick<Customer, 'consent'> | undefined;
+    if (sup.exists) return false;
+    if (before?.consent?.marketing?.status === 'opted_out') return false;
+    if (before?.consent?.topics?.cart_recovery) return false; // already chosen (on or off): leave it
+    const evidence = `Verified WhatsApp number at sign-in with the notice: "${SIGN_IN_WHATSAPP_NOTICE}"`;
+    await optInInTransaction(db, tx, { phone: input.phone, source: 'whatsapp_signin', evidence, nowIso: input.nowIso, topics: ['cart_recovery'] }, (b) => {
+      if (b?.consent?.marketing?.status === 'opted_in') return {};
+      const others = MARKETING_TOPICS.filter((t) => t !== 'cart_recovery' && !b?.consent?.topics?.[t]);
+      return Object.fromEntries(others.map((t) => [`consent.topics.${t}`, { status: 'opted_out', at: input.nowIso, source: 'not_chosen' }]));
+    });
+    return true;
+  });
 }

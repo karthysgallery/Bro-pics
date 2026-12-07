@@ -13,6 +13,8 @@ import {
 } from '../../../../lib/services/password';
 import { createSessionToken, attachSessionCookie } from '../../../../lib/services/session';
 import { logAuthEvent } from '../../../../lib/services/auth-audit';
+import { billingDb } from '../../../../lib/billing/server';
+import { recordSignInNotice } from '@bro-pics/shared/src/whatsapp/consent';
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -34,6 +36,8 @@ async function handlePost(request: Request): Promise<NextResponse> {
     fullName?: string;
     email?: string | null;
     password?: string;
+    /** The page showed the WhatsApp notice (order updates and cart reminders) beside the button. */
+    waNotice?: boolean;
   };
 
   try {
@@ -83,6 +87,17 @@ async function handlePost(request: Request): Promise<NextResponse> {
 
     const statusCode = verifyResult.code === 'TOO_MANY_ATTEMPTS' ? 429 : 400;
     return NextResponse.json({ error: verifyResult.error, code: verifyResult.code }, { status: statusCode });
+  }
+
+  // The number is now proven to be the customer's own, on a page that told them about order updates and cart
+  // reminders on WhatsApp: that is their permission for cart reminders (never offers; never undoes a STOP). Never
+  // blocks signing in.
+  if (body.waNotice === true && (purpose === 'quick' || purpose === 'register')) {
+    try {
+      await recordSignInNotice(billingDb(), { phone: normalizedPhone, nowIso: new Date().toISOString() });
+    } catch (err) {
+      console.error('[verify-otp] could not record the WhatsApp notice permission', String(err).slice(0, 200));
+    }
   }
 
   // Quick mode: a number with no account yet gets one now, with nothing else asked (the name and address are taken
