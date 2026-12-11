@@ -67,6 +67,7 @@ function useAdminImage(item: CustomerFeedback | null, width: number) {
   const [url, setUrl] = useState<string | null>(null);
   const key = item ? `${item.id}:${item.image.version}` : null;
   useEffect(() => {
+    setUrl(null); // never show the previous item's (already revoked) picture
     if (!user || !item) return;
     let alive = true;
     let objectUrl: string | null = null;
@@ -256,14 +257,14 @@ export default function AdminCustomerFeedbackPage() {
       let id = editing?.id;
       if (!editing) {
         const body = new FormData();
-        body.append('file', newImage!, 'feedback.png');
+        body.append('file', newImage!, 'feedback.jpg');
         body.append('fields', JSON.stringify(fieldsPayload()));
         const res = await fetch('/api/admin/customer-feedback', { method: 'POST', headers, body });
         if (!res.ok) throw new Error(await errorText(res, 'Could not save the feedback.'));
         id = ((await res.json()) as { feedback: CustomerFeedback }).feedback.id;
       } else if (newImage) {
         const body = new FormData();
-        body.append('file', newImage, 'feedback.png');
+        body.append('file', newImage, 'feedback.jpg');
         const res = await fetch(`/api/admin/customer-feedback/${editing.id}/image`, { method: 'POST', headers, body });
         if (!res.ok) throw new Error(await errorText(res, 'Could not replace the picture.'));
       }

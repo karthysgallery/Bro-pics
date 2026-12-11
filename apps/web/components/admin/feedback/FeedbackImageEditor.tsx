@@ -47,7 +47,10 @@ export function FeedbackImageEditor({ source, onDone, onCancel }: FeedbackImageE
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * scale);
       c.height = Math.round(img.naturalHeight * scale);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#ffffff'; // see-through PNG areas become white, not black, in the JPEG export
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       setHistory([c]);
       URL.revokeObjectURL(url);
     };
@@ -156,7 +159,7 @@ export function FeedbackImageEditor({ source, onDone, onCancel }: FeedbackImageE
 
   const done = () => {
     if (!current) return;
-    current.toBlob((blob) => (blob ? onDone(blob) : setError('The edited picture could not be saved. Try again.')), 'image/png');
+    current.toBlob((blob) => (blob ? onDone(blob) : setError('The edited picture could not be saved. Try again.')), 'image/jpeg', 0.92);
   };
 
   return (

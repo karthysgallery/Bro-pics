@@ -126,9 +126,10 @@ export function FeedbackCarousel({ items, title, subtitle, id, tone = 'paper', i
           ))}
         </div>
 
-        {edges.overflow && (
-          <div className="flex justify-center gap-1.5" aria-label="Choose a message">
-            {shown.map((item, index) => (
+        {/* Fixed-height row so the page below doesn't jump when the dots appear after loading. */}
+        {shown.length > 1 && (
+          <div className="flex h-6 justify-center gap-1.5" aria-label="Choose a message">
+            {edges.overflow && shown.map((item, index) => (
               <button
                 key={item.id}
                 type="button"
