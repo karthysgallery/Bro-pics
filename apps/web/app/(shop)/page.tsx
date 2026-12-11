@@ -33,6 +33,8 @@ import { OfferStrip } from '../../components/home/OfferStrip';
 import { HowItWorks } from '../../components/home/HowItWorks';
 import { WhyUs } from '../../components/home/WhyUs';
 import { HomeReviewsCarousel } from '../../components/home/HomeReviewsCarousel';
+import { FeedbackCarousel } from '../../components/feedback/FeedbackCarousel';
+import { getHomeFeedback } from '../../lib/customer-feedback-store';
 
 // [FE-45] Both are 'use client' components rendered only below the fold
 // (the trust reels, and the very last section on the page) — dynamic()
@@ -123,6 +125,14 @@ export default async function HomePage() {
     productsInMotionSection ? getTrustVideos(12) : Promise.resolve([]),
     reviewsSection ? getFeaturedReviews(6) : Promise.resolve([]),
   ]);
+  // Real WhatsApp messages from customers, approved in Admin → Customer feedback. Nothing shows until one is approved.
+  const homeFeedback = await getHomeFeedback().catch(() => []);
+  // After the reviews; if the reviews section is switched off, before the recently viewed rail (or at the end).
+  const feedbackAnchor = reviewsSection ? 'reviews_testimonials' : sections.some((s) => s.type === 'recently_viewed') ? 'recently_viewed' : null;
+  const feedbackBlock =
+    homeFeedback.length > 0 ? (
+      <FeedbackCarousel id="home-feedback" items={homeFeedback} title="Real words. Real happiness." subtitle="Little moments of happiness shared by our customers." />
+    ) : null;
 
   function renderSection(section: HomepageSection, index: number): ReactNode {
     switch (section.type) {
@@ -194,6 +204,7 @@ export default async function HomePage() {
           key={`${section.id}-${index}`}
           id={section.type === 'best_sellers' ? 'best-sellers' : undefined}
         >
+          {feedbackAnchor === 'recently_viewed' && section.type === 'recently_viewed' && feedbackBlock}
           {renderSection(section, index)}
           {/* The owner's offer banner (Admin → Marketing → Offer banners) comes first after the hero. */}
           {index === firstHeroIndex && campaignBanner && <CampaignBanner banner={campaignBanner} />}
@@ -203,8 +214,10 @@ export default async function HomePage() {
           {index === firstHeroIndex && promos.length > 0 && <FestivePromos promos={promos} festival={festival!.name} />}
           {/* Combo offers sit right after the best sellers, where people are already comparing what to buy. */}
           {section.type === 'best_sellers' && <ComboOffersStrip combos={combos} />}
+          {feedbackAnchor === 'reviews_testimonials' && section === reviewsSection && feedbackBlock}
         </div>
       ))}
+      {feedbackAnchor === null && feedbackBlock}
     </div>
   );
 }

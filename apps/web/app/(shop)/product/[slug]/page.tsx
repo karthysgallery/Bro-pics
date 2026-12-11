@@ -18,6 +18,8 @@ import { ProductDetailWithUrlParams } from '../../../../components/product/Produ
 import { ProductTabs } from '../../../../components/product/ProductTabs';
 import { ProductViewEvent } from '../../../../components/meta/MetaEvents';
 import { ReviewsSection } from '../../../../components/product/ReviewsSection';
+import { FeedbackCarousel } from '../../../../components/feedback/FeedbackCarousel';
+import { getProductFeedback } from '../../../../lib/customer-feedback-store';
 import { RelatedProducts } from '../../../../components/product/RelatedProducts';
 import { CustomerStories } from '../../../../components/product/CustomerStories';
 import { RecentlyViewedRail } from '../../../../components/product/RecentlyViewedRail';
@@ -127,6 +129,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const show = (await getAppearanceSettings().catch(() => DEFAULT_APPEARANCE)).productPage;
   // Combo offers that include this product: a real, contextual internal link in both directions (the combo page links to its products).
   const productCombos = (await getPublishedCombos().catch(() => [])).filter((c) => c.items.some((i) => i.productId === product.id));
+  // Real WhatsApp messages about THIS product (plus general ones the owner chose to show on every product page).
+  const productFeedback = await getProductFeedback(product.id).catch(() => []);
   const defaultVariant = variants.find((v) => v.stockStatus === 'in_stock') ?? variants[0] ?? null;
 
   const detailProps = {
@@ -249,6 +253,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <ProductTabs product={product} variants={variants} reviews={show.showReviews ? reviews : undefined} />
       ) : (
         show.showReviews && <ReviewsSection product={product} reviews={reviews} />
+      )}
+      {productFeedback.length > 0 && (
+        <FeedbackCarousel id="product-feedback" inline items={productFeedback} title="Customers love their frames" subtitle="See what customers are saying about their experience." />
       )}
       <CustomerStories />
       {show.showFrequentlyBought && frequentlyBoughtTogether.length > 0 && (
